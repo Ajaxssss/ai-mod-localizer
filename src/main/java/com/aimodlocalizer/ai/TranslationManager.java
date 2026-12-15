@@ -44,6 +44,19 @@ public final class TranslationManager implements AutoCloseable {
 		void onProgress(int completedKeys, int totalKeys, int failedKeys);
 	}
 
+	/** 每批完成后的富进度回调（在后台工作线程上调用，非主线程）。 */
+	@FunctionalInterface
+	public interface BatchProgressListener {
+		void onBatch(BatchProgress progress);
+	}
+
+	/** 单批进度（供 {@link BatchProgressListener} 使用）。 */
+	public record BatchProgress(String modId, int batchIndex, int batchCount, int completedKeys, int totalKeys, int failedKeys) {
+		public BatchProgress {
+			modId = modId == null ? "" : modId;
+		}
+	}
+
 	/** 一次翻译请求。 */
 	public record TranslateRequest(String modId, String namespace, String targetLang, Map<String, String> entries) {
 		public TranslateRequest {
@@ -80,6 +93,10 @@ public final class TranslationManager implements AutoCloseable {
 	private final ExecutorService executor;
 	private final Set<CompletableFuture<?>> inFlight = ConcurrentHashMap.newKeySet();
 	private final AtomicBoolean cancelled = new AtomicBoolean(false);
+	private final AtomicBoolean paused = new AtomicBoolean(false);
+	private final AtomicBoolean running = new AtomicBoolean(false);
+	private final Object pauseLock = new Object();
+	private volatile BatchProgressListener batchListener;
 
 	public TranslationManager(AIProvider provider, AIConfig config, TranslationCache cache) {
 		this(provider, config, cache, null, Throttler.defaultRate());
@@ -105,34 +122,108 @@ public final class TranslationManager implements AutoCloseable {
 
 	/**
 	 * 异步翻译一组条目（key -> 英文原文），返回（key -> 中文译文）的结果 future。
-	 * 立即返回，不阻塞调用线程。
+	 * 立即返回，不阻塞调用线程。等价于 {@link #translate(TranslateRequest, boolean)} 的 {@code force=false}。
 	 */
 	public CompletableFuture<TranslateResult> translate(TranslateRequest request) {
-		return CompletableFuture.supplyAsync(() -> doTranslate(request), executor);
+		return translate(request, false);
+	}
+
+	/**
+	 * 异步翻译一组条目。
+	 *
+	 * @param force 强制重译：{@code true} 时对已有缓存译文但<b>非手工锁定</b>（{@code manualLocked}）的键重新翻译；
+	 *              手工锁定键始终保护不覆盖。{@code false} 时正常走缓存（已译跳过）。
+	 */
+	public CompletableFuture<TranslateResult> translate(TranslateRequest request, boolean force) {
+		return CompletableFuture.supplyAsync(() -> doTranslate(request, force), executor);
 	}
 
 	/**
 	 * 取消当前与后续的翻译操作。已提交但未开始的批次会被跳过；在途 HTTP 请求会被取消。
+	 * 与暂停并存：cancel 优先，会解除暂停并终止。
 	 */
 	public void cancel() {
 		cancelled.set(true);
+		resumeIfPaused();
 		for (CompletableFuture<?> future : inFlight) {
 			future.cancel(true);
 		}
 	}
 
+	/** 暂停：当前批次结束后挂起（不取消、可继续），直到 {@link #resume()}。 */
+	public void pause() {
+		paused.set(true);
+	}
+
+	/** 继续被暂停的任务。 */
+	public void resume() {
+		paused.set(false);
+		resumeIfPaused();
+	}
+
+	/** 是否处于暂停状态。 */
+	public boolean isPaused() {
+		return paused.get();
+	}
+
+	/** 是否已被取消（cancel 后保持 true，直到下一次 translate 开始）。 */
+	public boolean isCancelled() {
+		return cancelled.get();
+	}
+
+	/** 是否有任务正在执行（含暂停挂起期间）。 */
+	public boolean isRunning() {
+		return running.get();
+	}
+
+	/** 设置富进度回调（每批完成时调用）。 */
+	public void setBatchProgressListener(BatchProgressListener batchListener) {
+		this.batchListener = batchListener;
+	}
+
 	@Override
 	public void close() {
 		cancelled.set(true);
+		resumeIfPaused();
 		executor.shutdownNow();
+	}
+
+	private void resumeIfPaused() {
+		synchronized (pauseLock) {
+			pauseLock.notifyAll();
+		}
+	}
+
+	/** 挂起等待，直到暂停解除或被取消（cancel 优先）。 */
+	private void awaitIfPaused() {
+		synchronized (pauseLock) {
+			while (paused.get() && !cancelled.get()) {
+				try {
+					pauseLock.wait(200L);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+					return;
+				}
+			}
+		}
 	}
 
 	// ------------------------------------------------------------------
 	// 内部
 	// ------------------------------------------------------------------
 
-	private TranslateResult doTranslate(TranslateRequest request) {
+	private TranslateResult doTranslate(TranslateRequest request, boolean force) {
 		cancelled.set(false);
+		paused.set(false);
+		running.set(true);
+		try {
+			return doTranslateInternal(request, force);
+		} finally {
+			running.set(false);
+		}
+	}
+
+	private TranslateResult doTranslateInternal(TranslateRequest request, boolean force) {
 		Map<String, String> input = request.entries();
 		String targetLang = request.targetLang() == null || request.targetLang().isBlank()
 				? PromptRules.TARGET_LANG_ZH_CN : request.targetLang();
@@ -146,24 +237,37 @@ public final class TranslationManager implements AutoCloseable {
 		int cachedCount = 0;
 		List<String> pendingKeys = new ArrayList<>();
 		for (Map.Entry<String, String> entry : input.entrySet()) {
-			java.util.Optional<String> hit = cache.get(modId, namespace, entry.getKey(), entry.getValue(),
-					targetLang, model, promptVersion);
-			if (hit.isPresent()) {
-				output.put(entry.getKey(), hit.get());
-				cachedCount++;
-			} else {
-				pendingKeys.add(entry.getKey());
+			String key = entry.getKey();
+			String value = entry.getValue();
+			boolean manual = cache.isManualLocked(modId, namespace, key, targetLang, model, promptVersion);
+			if (!force || manual) {
+				java.util.Optional<String> hit = cache.get(modId, namespace, key, value, targetLang, model, promptVersion);
+				if (hit.isPresent()) {
+					output.put(key, hit.get());
+					cachedCount++;
+					continue;
+				}
 			}
+			// force=true 且非手工锁：跳过缓存命中，强制重译
+			pendingKeys.add(key);
 		}
 
 		int total = input.size();
 		int aiCount = 0;
 		int failedCount = 0;
 
-		for (List<String> batchKeys : partition(pendingKeys, config.batchSize())) {
+		List<List<String>> batches = partition(pendingKeys, config.batchSize());
+		int batchCount = batches.size();
+		int batchIndex = 0;
+		for (List<String> batchKeys : batches) {
 			if (cancelled.get()) {
 				break;
 			}
+			awaitIfPaused();
+			if (cancelled.get()) {
+				break;
+			}
+			batchIndex++;
 			Map<String, String> batch = new LinkedHashMap<>();
 			for (String key : batchKeys) {
 				batch.put(key, input.get(key));
@@ -180,10 +284,22 @@ public final class TranslationManager implements AutoCloseable {
 				}
 			}
 			notifyProgress(cachedCount + aiCount, total, failedCount);
+			notifyBatch(new BatchProgress(modId, batchIndex, batchCount, cachedCount + aiCount, total, failedCount));
 		}
 
 		boolean wasCancelled = cancelled.get();
 		return new TranslateResult(output, total, cachedCount, aiCount, failedCount, wasCancelled, errors);
+	}
+
+	private void notifyBatch(BatchProgress progress) {
+		BatchProgressListener l = batchListener;
+		if (l != null) {
+			try {
+				l.onBatch(progress);
+			} catch (RuntimeException ignored) {
+				// 回调异常不影响主流程
+			}
+		}
 	}
 
 	private Map<String, String> translateBatchWithRetry(Map<String, String> batch, TranslateRequest request,

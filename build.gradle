@@ -38,6 +38,8 @@ dependencies {
 	// runtimeOnly 不会进入编译类路径、不会打进 build/libs 产物 jar，也不会写入 fabric.mod.json 的 depends。
 	// 游戏内可通过标题界面的 Mods 按钮 -> 列表中的 AI Mod Localizer 直观确认本模组已加载。
 	runtimeOnly "com.terraformersmc:modmenu:22.0.0-rc.1"
+	// Phase 4：GUI 需要实现 ModMenuApi 提供配置屏入口，故额外加 compileOnly（只编译期可见、不进产物 jar）。
+	compileOnly "com.terraformersmc:modmenu:22.0.0-rc.1"
 
 	// 单元测试（仅测试类路径，不进入产物 jar）。Gson 由 Minecraft 的库依赖传递提供（2.15.0），无需额外声明。
 	testImplementation platform("org.junit:junit-bom:6.1.3")

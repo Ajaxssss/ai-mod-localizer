@@ -15,7 +15,11 @@
 			"com.aimodlocalizer.AiModLocalizer"
 		],
 		"client": [
-			"com.aimodlocalizer.client.AiModLocalizerClient"
+			"com.aimodlocalizer.client.AiModLocalizerClient",
+			"com.aimodlocalizer.client.gui.AimlGuiClient"
+		],
+		"modmenu": [
+			"com.aimodlocalizer.client.gui.AimlGuiClient"
 		]
 	},
 	"depends": {

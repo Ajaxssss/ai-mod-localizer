@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aimodlocalizer.scanner.TranslationCoverageTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-15T15:32:44.578Z" hostname="QROYS" time="0.007">
+  <properties/>
+  <testcase name="tabAndNewlineOnlyValuesCountAsEmpty()" classname="com.aimodlocalizer.scanner.TranslationCoverageTest" time="0.001"/>
+  <testcase name="extraChineseKeysAreNotPartOfDenominator()" classname="com.aimodlocalizer.scanner.TranslationCoverageTest" time="0.001"/>
+  <testcase name="partialWithMissingEmptyAndSameAsEnglish()" classname="com.aimodlocalizer.scanner.TranslationCoverageTest" time="0.0"/>
+  <testcase name="noEnglishKeysIsNoEnglishEvenWithChinese()" classname="com.aimodlocalizer.scanner.TranslationCoverageTest" time="0.0"/>
+  <testcase name="fullyTranslatedIsComplete()" classname="com.aimodlocalizer.scanner.TranslationCoverageTest" time="0.0"/>
+  <testcase name="nullMapsAreTreatedAsEmpty()" classname="com.aimodlocalizer.scanner.TranslationCoverageTest" time="0.0"/>
+  <testcase name="emptyEnglishMapGivesZeroKeysAndNoEnglish()" classname="com.aimodlocalizer.scanner.TranslationCoverageTest" time="0.0"/>
+  <testcase name="missingChineseFileMeansUntranslated()" classname="com.aimodlocalizer.scanner.TranslationCoverageTest" time="0.001"/>
+  <testcase name="blankValuesAndWhitespaceBoundaries()" classname="com.aimodlocalizer.scanner.TranslationCoverageTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -167,4 +167,126 @@ class TranslationManagerTest {
 			manager.close();
 		}
 	}
+
+	// ------------------------------------------------------------------
+	// Phase 4：pause / resume / force 重译
+	// ------------------------------------------------------------------
+
+	private static MockOpenAiServer.Responder echoTranslator(long delayMs) {
+		return (p, m, b, a) -> {
+			if (delayMs > 0) {
+				Thread.sleep(delayMs);
+			}
+			JsonObject entries = extractEntries(b);
+			JsonObject translations = new JsonObject();
+			for (String key : entries.keySet()) {
+				translations.addProperty(key, "译:" + entries.get(key).getAsString());
+			}
+			return MockOpenAiServer.Response.ok(MockOpenAiServer.chatResponse(MockOpenAiServer.contentOf(translations)));
+		};
+	}
+
+	private static JsonObject extractEntries(String body) {
+		JsonObject root = com.google.gson.JsonParser.parseString(body).getAsJsonObject();
+		String userContent = root.getAsJsonArray("messages").get(1).getAsJsonObject().get("content").getAsString();
+		int start = userContent.indexOf('{');
+		int end = userContent.lastIndexOf('}');
+		return com.google.gson.JsonParser.parseString(userContent.substring(start, end + 1)).getAsJsonObject();
+	}
+
+	private static void waitForRequests(MockOpenAiServer server, int minCount, long timeoutMs) throws InterruptedException {
+		long deadline = System.nanoTime() + timeoutMs * 1_000_000L;
+		while (server.requestCount() < minCount && System.nanoTime() < deadline) {
+			Thread.sleep(10L);
+		}
+	}
+
+	private static Map<String, String> threeEntries() {
+		LinkedHashMap<String, String> m = new LinkedHashMap<>();
+		m.put("k1", "One");
+		m.put("k2", "Two");
+		m.put("k3", "Three");
+		return m;
+	}
+
+	@Test
+	void pauseHaltsBetweenBatchesAndResumeContinues() throws Exception {
+		try (MockOpenAiServer server = new MockOpenAiServer(echoTranslator(300))) {
+			OpenAICompatibleProvider provider = new OpenAICompatibleProvider(server.url(), "");
+			TranslationManager manager = new TranslationManager(provider, config(server.url(), 30, 1, 1),
+					new TranslationCache(), null, Throttler.disabled());
+			CompletableFuture<TranslationManager.TranslateResult> future = manager.translate(
+					new TranslationManager.TranslateRequest("pausemod", "pausemod", "zh_cn", threeEntries()));
+			waitForRequests(server, 1, 5000);
+			manager.pause();
+			Thread.sleep(400);
+			int countWhilePaused = server.requestCount();
+			assertEquals(1, countWhilePaused, "暂停后不应继续发起新批次请求");
+			assertTrue(manager.isPaused());
+			manager.resume();
+			TranslationManager.TranslateResult result = future.get(30, TimeUnit.SECONDS);
+			assertEquals(3, result.translatedKeys());
+			assertFalse(result.cancelled());
+			assertEquals(3, server.requestCount());
+			manager.close();
+		}
+	}
+
+	@Test
+	void cancelWhilePausedTerminates() throws Exception {
+		try (MockOpenAiServer server = new MockOpenAiServer(echoTranslator(200))) {
+			OpenAICompatibleProvider provider = new OpenAICompatibleProvider(server.url(), "");
+			TranslationManager manager = new TranslationManager(provider, config(server.url(), 30, 0, 1),
+					new TranslationCache(), null, Throttler.disabled());
+			CompletableFuture<TranslationManager.TranslateResult> future = manager.translate(
+					new TranslationManager.TranslateRequest("cancelmod", "cancelmod", "zh_cn", threeEntries()));
+			waitForRequests(server, 1, 5000);
+			manager.pause();
+			Thread.sleep(450);
+			manager.cancel();
+			TranslationManager.TranslateResult result = future.get(10, TimeUnit.SECONDS);
+			assertTrue(result.cancelled());
+			assertTrue(result.translatedKeys() <= 1, "取消后不应继续完成后续批次");
+			assertTrue(server.requestCount() <= 1, "取消后不应再发起新请求");
+			manager.close();
+		}
+	}
+
+	@Test
+	void forceRetranslatesNonManualKeysAndProtectsManualLocked() throws Exception {
+		try (MockOpenAiServer server = new MockOpenAiServer(echoTranslator(0))) {
+			OpenAICompatibleProvider provider = new OpenAICompatibleProvider(server.url(), "");
+			TranslationCache cache = new TranslationCache();
+			TranslationManager manager = new TranslationManager(provider, config(server.url(), 30, 1, 50),
+					cache, null, Throttler.disabled());
+			Map<String, String> input = new LinkedHashMap<>();
+			input.put("k1", "One");
+			input.put("k2", "Two");
+			TranslationManager.TranslateRequest req =
+					new TranslationManager.TranslateRequest("forcemod", "forcemod", "zh_cn", input);
+
+			TranslationManager.TranslateResult first = manager.translate(req).get(30, TimeUnit.SECONDS);
+			assertEquals(2, first.translatedKeys());
+			assertEquals(0, first.cachedKeys());
+			assertEquals("译:One", first.translations().get("k1"));
+
+			// 模拟用户手工编辑 k2 → manualLocked
+			cache.markManualLocked("forcemod", "forcemod", "k2", "Two", "zh_cn", "test-model",
+					PromptRules.PROMPT_VERSION, "手工二");
+
+			TranslationManager.TranslateResult forced = manager.translate(req, true).get(30, TimeUnit.SECONDS);
+			assertEquals(1, forced.cachedKeys(), "手工锁定的 k2 应走缓存保护");
+			assertEquals(1, forced.translatedKeys(), "非手工锁定的 k1 应被强制重译");
+			assertEquals("译:One", forced.translations().get("k1"));
+			assertEquals("手工二", forced.translations().get("k2"), "手工编辑的中文不得被 AI 覆盖");
+			assertEquals(2, server.requestCount());
+
+			// 普通（非 force）第二次调用：全部走缓存（k1 已由 force 重译写回，k2 手工锁）
+			TranslationManager.TranslateResult normal = manager.translate(req).get(30, TimeUnit.SECONDS);
+			assertEquals(0, normal.translatedKeys());
+			assertEquals(2, normal.cachedKeys());
+			assertEquals(2, server.requestCount());
+			manager.close();
+		}
+	}
 }

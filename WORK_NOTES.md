@@ -172,4 +172,13 @@
 - **返工（commit 64650e3）**：P2-1 新增 `INDEXED_PLACEHOLDER(%N$X)`/`UNINDEXED_PLACEHOLDER(%X)` 两个 pattern，无索引占位符按序比对、有索引可重排、`%%` 按数量；PromptRules 措辞对齐、PROMPT_VERSION v1→v2。P2-2 `TranslateBatchResult` 新增 `timedOut` 字段 + `timeout()` 工厂，provider 检测 `HttpTimeoutException` 返回 timeout 结果，manager 按 `result.timedOut()` 分流「超时（>Ns）」vs「翻译失败」。顺手补 `ThrottlerTest`(3)、`AIConfigTest`(2)。终态 **103/103 测试全绿**（总监独立重跑核验：0 失败 0 错误）。
 - **遇到/遗留**：
   - P3 未处理（登记后续）：非 2xx 响应体清洗（防网关错误回显请求头泄漏 apiKey）、cancel 排队竞态（`cancelled.set(false)` 会清掉排队期 cancel）、`TranslationCache` entries 线程安全文档化、Throttler disabled 路径、校验失败重试集成测试、`get` 兜底超时路径测试。
-  - 真实 DeepSeek API 验收（Phase 3c）**阻塞**，待甲方提供 Base URL / API Key / 模型名后继续。
+
+## 2026-12-15 - Phase 3c 真实 DeepSeek API 验收
+
+- **Phase**：Phase 3c（真实 API 验收；甲方提供 DeepSeek API Key，总监统乾坤先 curl 冒烟、后注入 key 跑项目 e2e；程序元 java-mod-engineer-2 编写/修复 e2e 测试）
+- **curl 冒烟（总监）**：`POST https://api.deepseek.com/chat/completions`（`deepseek-chat`）→ HTTP 200；中文输出正确（Game→游戏、Diamond→钻石、Teleported %s to %s→已将%s传送至%s）；key 保留、`%s`/`%1$s` 占位符保留、只输出 JSON。观察：请求 `deepseek-chat` 被路由到 `deepseek-flash`（该 key 关联模型），功能正常。
+- **e2e（`DeepSeekE2ETest.java`，commit be51956 → 修复 73063e2）**：用项目真实代码 `OpenAICompatibleProvider` + `TranslationManager` 连真实 DeepSeek，断言 success、中文输出、key 集合一致、占位符/格式码/换行保留（复用 `TranslationValidator`）、缓存命中（二次不联网）。key 只从环境变量 `AIML_DEEPSEEK_API_KEY` 读，`@EnabledIfEnvironmentVariable` 默认 disabled（缺 key 不失败）；baseUrl/model 无凭据。
+- **关键发现（有价值）**：首轮 e2e 因测试键 `"Kill %s with %d damage"` 同句混排两个不同类型无索引占位符（%s + %d），真实 DeepSeek 翻译成中文时交换顺序（输出 %d 在前 %s 在后），**被 TranslationValidator 正确拦截**（重试 2 次后失败、errors 记录「占位符不一致」）——实证 P2-1 返工（收紧顺序校验）在真实模型下确实必要且生效。修复：把易错键换成 5 个稳定键（单个 %s / 单个 %d / 有索引 %1$s %2$s / §x 格式码 / \n 换行），e2e 只验证端到端翻译与保留物，顺序一致性拦截交由 `TranslationValidatorTest` 确定性单测覆盖。
+- **终态验收结果**：注入真实 key 重跑 e2e → `tests=1 failures=0 errors=0`，真实 HTTP 往返 1.038s，5 键全译成功、校验通过、缓存命中。默认 `./gradlew test` 103 passed + 1 skipped（e2e disabled），0 失败 0 错误。
+- **关键决策/结论**：真实 API 端到端（项目程序路径兼容 DeepSeek OpenAI 兼容协议）验收通过；key 全程仅经环境变量传递，未落盘/未进 git/未进日志。
+- **遗留**：API Key 由甲方持有，本仓库与日志未存任何凭据；`deepseek-chat` 实际路由到 `deepseek-flash` 需甲方留意（如需指定模型可在配置里改 model）。

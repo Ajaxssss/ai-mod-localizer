@@ -1,0 +1,23 @@
+Phase 4 全量测试计数（./gradlew test，默认无 key）
+日期: 2026-12-15 (final, after GUI color/layout fix)
+
+总计: tests=119, passed=118, skipped=1 (DeepSeekE2ETest 缺 key 自动禁用), failures=0, errors=0
+
+按套件：
+testsuite name="com.aimodlocalizer.ai.AIConfigTest" tests="2" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.ai.DeepSeekE2ETest" tests="1" skipped="1" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.ai.OpenAICompatibleProviderTest" tests="7" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.ai.ThrottlerTest" tests="3" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.ai.TranslationCacheTest" tests="7" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.ai.TranslationManagerTest" tests="9" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.ai.TranslationValidatorTest" tests="18" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.gui.AiSettingsStoreTest" tests="4" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.gui.GuiStateTest" tests="4" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.gui.IgnoreStoreTest" tests="4" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.pack.PackFormatRegistryTest" tests="5" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.pack.PackMetadataWriterTest" tests="6" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.pack.ResourcePackGeneratorTest" tests="12" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.pack.TranslationInputLoaderTest" tests="9" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.scanner.LanguageExtractorTest" tests="12" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.scanner.ScanEngineTest" tests="7" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.scanner.TranslationCoverageTest" tests="9" skipped="0" failures="0" errors="0"
