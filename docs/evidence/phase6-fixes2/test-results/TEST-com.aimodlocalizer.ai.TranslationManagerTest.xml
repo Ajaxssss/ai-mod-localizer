@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aimodlocalizer.ai.TranslationManagerTest" tests="21" skipped="0" failures="0" errors="0" timestamp="2026-12-15T19:38:43.380Z" hostname="QROYS" time="6.71">
+  <properties/>
+  <testcase name="timesOutOnSlowServer()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="1.328"/>
+  <testcase name="parallelBatchesCancelStopsSubmittingNewBatchesAndKeepsCompleted()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.017"/>
+  <testcase name="cancelStopsInFlightRequest()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.01"/>
+  <testcase name="cancelDuringSlowBodyReturnsImmediatelyFromManager()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.158"/>
+  <testcase name="cancelWhilePausedTerminates()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.465"/>
+  <testcase name="cacheHitAvoidsSecondNetworkCall()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.01"/>
+  <testcase name="reportsProgressPerBatch()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.012"/>
+  <testcase name="endToEndTranslationPreservesKeysAndPlaceholders()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.008"/>
+  <testcase name="pauseHaltsBetweenBatchesAndResumeContinues()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="1.022"/>
+  <testcase name="concurrencyOneStaysStrictlySerial()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.377"/>
+  <testcase name="timeoutOnMultiKeyBatchSplitsInHalfInsteadOfResendingWholeBatch()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="1.015"/>
+  <testcase name="recoversFrom429RateLimitRetryAndKeepsCompletedTranslations(Path)" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.241"/>
+  <testcase name="forceRetranslatesNonManualKeysAndProtectsManualLocked()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.01"/>
+  <testcase name="batchProgressCarriesNamespaceAndBatchTranslationsForPerBatchPersistence()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.01"/>
+  <testcase name="concurrencyIsClampedToRange()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.001"/>
+  <testcase name="retriesOnFailureThenSucceeds()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.614"/>
+  <testcase name="parallelBatchesDoNotLoseCacheEntries()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.07"/>
+  <testcase name="cancelPersistsForQueuedRequestAndResetAllowsNewRun()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.01"/>
+  <testcase name="parallelBatchesRunConcurrentlyAndAreFasterThanSerial()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.31"/>
+  <testcase name="slowBodyAfter200HeadersTimesOutOverallAndDoesNotHang()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="1.008"/>
+  <testcase name="activityListenerReportsRequestStartAndCompletion()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.011"/>
+  <system-out><![CDATA[[03:38:43] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate request | mod=mymod ns=mymod batch=1/1 keys=2 attempt=1/1 timeout=1s
+[03:38:44] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate timeout | mod=mymod ns=mymod batch=1/1 keys=2 attempt=1/1 took=1319ms error=请求超时（整体 >1s，含响应体读取）
+[03:38:44] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate request | mod=pcancel ns=pcancel batch=2/5 keys=1 attempt=1/1 timeout=30s
+[03:38:44] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate request | mod=pcancel ns=pcancel batch=1/5 keys=1 attempt=1/1 timeout=30s
+[03:38:44] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate request | mod=mymod ns=mymod batch=1/1 keys=2 attempt=1/1 timeout=30s
+[03:38:44] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate request | mod=mymod ns=mymod batch=1/1 keys=2 attempt=1/1 timeout=30s
+[timeout-evidence] cancelDuringSlowBody elapsedMs=0 cancelled=true
+[03:38:44] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate request | mod=cancelmod ns=cancelmod batch=1/3 keys=1 attempt=1/1 timeout=30s
+[03:38:45] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate done | mod=cancelmod ns=cancelmod batch=1/3 keys=1 attempt=1/1 took=207ms
+[03:38:45] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate request | mod=mymod ns=mymod batch=1/1 keys=2 attempt=1/2 timeout=30s
+[03:38:45] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate done | mod=mymod ns=mymod batch=1/1 keys=2 attempt=1/2 took=3ms
+[03:38:45] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate request | mod=mymod ns=mymod batch=1/2 keys=1 attempt=1/2 timeout=30s
+[03:38:45] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate done | mod=mymod ns=mymod batch=1/2 keys=1 attempt=1/2 took=3ms
+[03:38:45] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate request | mod=mymod ns=mymod batch=2/2 keys=1 attempt=1/2 timeout=30s
+[03:38:45] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate done | mod=mymod ns=mymod batch=2/2 keys=1 attempt=1/2 took=2ms
+[03:38:45] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate request | mod=mymod ns=mymod batch=1/1 keys=2 attempt=1/2 timeout=30s
+[03:38:45] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate done | mod=mymod ns=mymod batch=1/1 keys=2 attempt=1/2 took=3ms
+[03:38:45] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate request | mod=pausemod ns=pausemod batch=1/3 keys=1 attempt=1/2 timeout=30s
+[03:38:45] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate done | mod=pausemod ns=pausemod batch=1/3 keys=1 attempt=1/2 took=304ms
+[03:38:45] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate request | mod=pausemod ns=pausemod batch=2/3 keys=1 attempt=1/2 timeout=30s
+[03:38:46] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate done | mod=pausemod ns=pausemod batch=2/3 keys=1 attempt=1/2 took=302ms
+[03:38:46] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate request | mod=pausemod ns=pausemod batch=3/3 keys=1 attempt=1/2 timeout=30s
+[03:38:46] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate done | mod=pausemod ns=pausemod batch=3/3 keys=1 attempt=1/2 took=302ms
+[03:38:46] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate request | mod=sermod ns=sermod batch=1/3 keys=1 attempt=1/1 timeout=30s
+[03:38:46] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate done | mod=sermod ns=sermod batch=1/3 keys=1 attempt=1/1 took=123ms
+[03:38:46] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate request | mod=sermod ns=sermod batch=2/3 keys=1 attempt=1/1 timeout=30s
+[03:38:46] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate done | mod=sermod ns=sermod batch=2/3 keys=1 attempt=1/1 took=123ms
+[03:38:46] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate request | mod=sermod ns=sermod batch=3/3 keys=1 attempt=1/1 timeout=30s
+[03:38:46] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate done | mod=sermod ns=sermod batch=3/3 keys=1 attempt=1/1 took=123ms
+[perf-evidence] concurrency=1 batches=3 keys=3 reqDelayMs=120 elapsedMs=371 peakServerConcurrency=1 (strict serial, elapsed >= 360ms)
+[03:38:46] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate request | mod=splitmod ns=splitmod batch=1/1 keys=3 attempt=1/2 timeout=1s
+[03:38:47] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate timeout | mod=splitmod ns=splitmod batch=1/1 keys=3 attempt=1/2 took=1000ms -> will retry, error=请求超时: HttpTimeoutException: request timed out
+[03:38:47] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate split | mod=splitmod ns=splitmod batch=1/1 timeout on 3 keys -> retry as 1 + 2
+[03:38:47] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate request | mod=splitmod ns=splitmod batch=1/1 keys=1 attempt=1/2 timeout=1s
+[03:38:47] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate done | mod=splitmod ns=splitmod batch=1/1 keys=1 attempt=1/2 took=3ms
+[03:38:47] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate request | mod=splitmod ns=splitmod batch=1/1 keys=2 attempt=1/2 timeout=1s
+[03:38:47] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate done | mod=splitmod ns=splitmod batch=1/1 keys=2 attempt=1/2 took=1ms
+[timeout-evidence] splitRetry bigAttempts=1 smallRequests=2 elapsedMs=1007 translated=3
+[03:38:47] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate request | mod=modx ns=ns batch=1/2 keys=1 attempt=1/3 timeout=30s
+[03:38:47] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate request | mod=modx ns=ns batch=2/2 keys=1 attempt=1/3 timeout=30s
+[03:38:47] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate failed | mod=modx ns=ns batch=2/2 keys=1 attempt=1/3 took=3ms -> will retry, error=HTTP 429: {"error":{"message":"Rate limit reached"}}
+[03:38:47] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate done | mod=modx ns=ns batch=1/2 keys=1 attempt=1/3 took=3ms
+[03:38:48] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate request | mod=modx ns=ns batch=2/2 keys=1 attempt=2/3 timeout=30s
+[03:38:48] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate done | mod=modx ns=ns batch=2/2 keys=1 attempt=2/3 took=1ms
+[03:38:48] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate request | mod=forcemod ns=forcemod batch=1/1 keys=2 attempt=1/2 timeout=30s
+[03:38:48] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate done | mod=forcemod ns=forcemod batch=1/1 keys=2 attempt=1/2 took=2ms
+[03:38:48] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate request | mod=forcemod ns=forcemod batch=1/1 keys=1 attempt=1/2 timeout=30s
+[03:38:48] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate done | mod=forcemod ns=forcemod batch=1/1 keys=1 attempt=1/2 took=2ms
+[03:38:48] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate request | mod=modx ns=ns_real batch=1/3 keys=1 attempt=1/1 timeout=30s
+[03:38:48] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate request | mod=modx ns=ns_real batch=3/3 keys=1 attempt=1/1 timeout=30s
+[03:38:48] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate request | mod=modx ns=ns_real batch=2/3 keys=1 attempt=1/1 timeout=30s
+[03:38:48] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate done | mod=modx ns=ns_real batch=2/3 keys=1 attempt=1/1 took=3ms
+[03:38:48] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate done | mod=modx ns=ns_real batch=1/3 keys=1 attempt=1/1 took=3ms
+[03:38:48] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate done | mod=modx ns=ns_real batch=3/3 keys=1 attempt=1/1 took=3ms
+[03:38:48] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate request | mod=mymod ns=mymod batch=1/1 keys=2 attempt=1/3 timeout=30s
+[03:38:48] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate failed | mod=mymod ns=mymod batch=1/1 keys=2 attempt=1/3 took=3ms -> will retry, error=HTTP 500: boom
+[03:38:48] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate request | mod=mymod ns=mymod batch=1/1 keys=2 attempt=2/3 timeout=30s
+[03:38:48] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate failed | mod=mymod ns=mymod batch=1/1 keys=2 attempt=2/3 took=2ms -> will retry, error=HTTP 500: boom
+[03:38:48] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate request | mod=mymod ns=mymod batch=1/1 keys=2 attempt=3/3 timeout=30s
+[03:38:48] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate done | mod=mymod ns=mymod batch=1/1 keys=2 attempt=3/3 took=2ms
+[03:38:48] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate request | mod=cachepar ns=cachepar batch=2/3 keys=1 attempt=1/1 timeout=30s
+[03:38:48] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate request | mod=cachepar ns=cachepar batch=1/3 keys=1 attempt=1/1 timeout=30s
+[03:38:48] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate request | mod=cachepar ns=cachepar batch=3/3 keys=1 attempt=1/1 timeout=30s
+[03:38:48] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate done | mod=cachepar ns=cachepar batch=3/3 keys=1 attempt=1/1 took=63ms
+[03:38:48] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate done | mod=cachepar ns=cachepar batch=1/3 keys=1 attempt=1/1 took=64ms
+[03:38:48] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate done | mod=cachepar ns=cachepar batch=2/3 keys=1 attempt=1/1 took=64ms
+[03:38:48] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate request | mod=mymod ns=mymod batch=1/1 keys=2 attempt=1/1 timeout=30s
+[03:38:48] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate request | mod=mymod ns=mymod batch=1/1 keys=2 attempt=1/1 timeout=30s
+[03:38:48] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate done | mod=mymod ns=mymod batch=1/1 keys=2 attempt=1/1 took=2ms
+[03:38:48] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate request | mod=parmod ns=parmod batch=2/3 keys=1 attempt=1/1 timeout=30s
+[03:38:48] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate request | mod=parmod ns=parmod batch=1/3 keys=1 attempt=1/1 timeout=30s
+[03:38:48] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate request | mod=parmod ns=parmod batch=3/3 keys=1 attempt=1/1 timeout=30s
+[03:38:49] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate done | mod=parmod ns=parmod batch=3/3 keys=1 attempt=1/1 took=304ms
+[03:38:49] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate done | mod=parmod ns=parmod batch=1/3 keys=1 attempt=1/1 took=304ms
+[03:38:49] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate done | mod=parmod ns=parmod batch=2/3 keys=1 attempt=1/1 took=304ms
+[perf-evidence] concurrency=3 batches=3 keys=3 reqDelayMs=300 elapsedMs=305 peakServerConcurrency=3 serialBaselineMs=900
+[03:38:49] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate request | mod=mymod ns=mymod batch=1/1 keys=2 attempt=1/1 timeout=1s
+[03:38:50] [aiml-ai-translation/INFO]: [AI Mod Localizer] translate timeout | mod=mymod ns=mymod batch=1/1 keys=2 attempt=1/1 took=1000ms error=请求超时: HttpTimeoutException: request timed out
+[timeout-evidence] manager slowBody timeout=1s bodyDelay=8000ms elapsedMs=1001 failedKeys=2 errors=[超时（>1s）]
+[03:38:50] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate request | mod=actmod ns=actmod batch=1/3 keys=1 attempt=1/1 timeout=30s
+[03:38:50] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate request | mod=actmod ns=actmod batch=2/3 keys=1 attempt=1/1 timeout=30s
+[03:38:50] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate request | mod=actmod ns=actmod batch=3/3 keys=1 attempt=1/1 timeout=30s
+[03:38:50] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate done | mod=actmod ns=actmod batch=3/3 keys=1 attempt=1/1 took=4ms
+[03:38:50] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate done | mod=actmod ns=actmod batch=2/3 keys=1 attempt=1/1 took=4ms
+[03:38:50] [aiml-ai-batch/INFO]: [AI Mod Localizer] translate done | mod=actmod ns=actmod batch=1/3 keys=1 attempt=1/1 took=4ms
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -133,4 +133,26 @@ class GuiStateTest {
 		state.setLastErrors(null);
 		assertTrue(state.lastErrors().isEmpty());
 	}
+
+	@Test
+	void waitingForModelTracksStartAndClearsOnResponse() {
+		GuiState state = new GuiState();
+		assertTrue(!state.isWaitingForModel());
+		assertEquals(0L, state.waitingSeconds());
+
+		state.startTask("m", "model", 10);
+		state.onModelRequest(60);
+		assertTrue(state.isWaitingForModel());
+		assertEquals(60, state.waitingTimeoutSeconds());
+		assertTrue(state.waitingSinceMs() > 0L);
+		assertTrue(state.waitingSeconds() >= 0L);
+
+		state.onModelResponse();
+		assertTrue(!state.isWaitingForModel());
+		assertEquals(0L, state.waitingSeconds());
+
+		state.onModelRequest(45);
+		state.startTask("m2", "model", 5); // 新任务开始清掉旧等待
+		assertTrue(!state.isWaitingForModel());
+	}
 }

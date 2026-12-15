@@ -25,13 +25,26 @@ final class MockOpenAiServer implements AutoCloseable {
 		Response respond(String path, String method, String body, String authorization) throws Exception;
 	}
 
-	record Response(int status, String body) {
+	/**
+	 * @param status       HTTP 状态码
+	 * @param body         响应体
+	 * @param bodyDelayMs  发出响应头之后、写响应体之前再等待的毫秒数（模拟「200 头已返回但模型还在生成 body」的慢响应）
+	 */
+	record Response(int status, String body, long bodyDelayMs) {
+		Response(int status, String body) {
+			this(status, body, 0L);
+		}
+
 		static Response ok(String body) {
-			return new Response(200, body);
+			return new Response(200, body, 0L);
+		}
+
+		static Response okSlowBody(String body, long bodyDelayMs) {
+			return new Response(200, body, Math.max(0L, bodyDelayMs));
 		}
 
 		static Response error(int status, String body) {
-			return new Response(status, body);
+			return new Response(status, body, 0L);
 		}
 	}
 
@@ -144,9 +157,22 @@ final class MockOpenAiServer implements AutoCloseable {
 		try {
 			byte[] bytes = response.body().getBytes(StandardCharsets.UTF_8);
 			exchange.getResponseHeaders().set("Content-Type", "application/json");
-			exchange.sendResponseHeaders(response.status(), bytes.length);
-			try (OutputStream os = exchange.getResponseBody()) {
-				os.write(bytes);
+			if (response.bodyDelayMs() > 0L) {
+				// 「慢 body」模式：先发出 200 响应头（HttpRequest.timeout 到此已满足），再延迟才写响应体
+				exchange.sendResponseHeaders(response.status(), bytes.length);
+				try {
+					Thread.sleep(response.bodyDelayMs());
+				} catch (InterruptedException ie) {
+					Thread.currentThread().interrupt();
+				}
+				try (OutputStream os = exchange.getResponseBody()) {
+					os.write(bytes);
+				}
+			} else {
+				exchange.sendResponseHeaders(response.status(), bytes.length);
+				try (OutputStream os = exchange.getResponseBody()) {
+					os.write(bytes);
+				}
 			}
 		} catch (IOException e) {
 			// 客户端已断开（例如被 cancel / 超时），忽略写失败

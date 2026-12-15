@@ -983,6 +983,26 @@ public class AimlGuiClient implements ClientModInitializer {
 			if (m != null && l != null) {
 				m.setBatchProgressListener(l::accept);
 			}
+			Consumer<TranslationManager.Activity> a = activityListener;
+			if (m != null && a != null) {
+				m.setActivityListener(a::accept);
+			}
+		}
+
+		private volatile Consumer<TranslationManager.Activity> activityListener;
+
+		@Override
+		public void setActivityListener(Consumer<TranslationManager.Activity> listener) {
+			this.activityListener = listener;
+			TranslationManager m = manager;
+			if (m != null) {
+				m.setActivityListener(p -> {
+					Consumer<TranslationManager.Activity> l = activityListener;
+					if (l != null) {
+						l.accept(p);
+					}
+				});
+			}
 		}
 
 		@Override

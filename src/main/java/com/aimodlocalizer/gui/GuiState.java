@@ -63,6 +63,10 @@ public final class GuiState {
 	private volatile boolean scanning = false;
 	/** Phase 5：自动化通知横幅（「发现 N 个新 Mod… / 仅通知模式…」，列表页顶部展示；切屏/处理后清除）。 */
 	private volatile String notice = "";
+	/** 「正在等待模型响应」的计时起点（毫秒时间戳；0 = 当前未在等待）。用于任务页显示「已等待 Ns（单次超时 60s）」。 */
+	private volatile long waitingSinceMs = 0L;
+	/** 当前在途请求的单次超时秒数（0 = 未知）。 */
+	private volatile int waitingTimeoutSeconds = 0;
 
 	public Snapshot snapshot() {
 		return snapshot;
@@ -125,7 +129,45 @@ public final class GuiState {
 	/** 开始一个任务：记录 modId 与模型，清空计数，置 RUNNING。 */
 	public void startTask(String modId, String model, int totalEntries) {
 		int total = Math.max(0, totalEntries);
+		waitingSinceMs = 0L;
+		waitingTimeoutSeconds = 0;
 		snapshot = new Snapshot(modId, 0, 0, total, 0, 0, model, Status.RUNNING);
+	}
+
+	// ------------------------------------------------------------------
+	// 「正在等待模型响应」可见性（修复「翻译任务卡住无提示」）
+	// ------------------------------------------------------------------
+
+	/** 一次模型请求开始：记录等待起点与单次超时秒数。 */
+	public void onModelRequest(int timeoutSeconds) {
+		waitingTimeoutSeconds = Math.max(0, timeoutSeconds);
+		waitingSinceMs = System.currentTimeMillis();
+	}
+
+	/** 一次模型请求结束（成功/超时/失败/取消/拆批）：清除等待计时。 */
+	public void onModelResponse() {
+		waitingSinceMs = 0L;
+	}
+
+	/** 当前是否有在途模型请求在等待响应。 */
+	public boolean isWaitingForModel() {
+		return waitingSinceMs > 0L;
+	}
+
+	/** 等待起点（毫秒时间戳；未等待时为 0）。 */
+	public long waitingSinceMs() {
+		return waitingSinceMs;
+	}
+
+	/** 当前在途请求的单次超时秒数（未知为 0）。 */
+	public int waitingTimeoutSeconds() {
+		return waitingTimeoutSeconds;
+	}
+
+	/** 已等待的秒数（未在等待时为 0）。 */
+	public long waitingSeconds() {
+		long since = waitingSinceMs;
+		return since <= 0L ? 0L : Math.max(0L, (System.currentTimeMillis() - since) / 1000L);
 	}
 
 	/** 只更新状态（保留其余字段）。 */

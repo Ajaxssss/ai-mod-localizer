@@ -69,9 +69,20 @@ public class TranslationTaskScreen extends AimlScreen {
 		g.text(font, ModListEntry.trimWithEllipsis(font, "当前模型: " + (s.currentModel().isEmpty() ? "-" : s.currentModel()), textMax), lineX, y + 12, 0xFFFFFFFF);
 		g.text(font, "批次: " + s.currentBatch() + " / " + s.batchCount(), lineX, y + 24, 0xFFFFFFFF);
 		g.text(font, "已完成 " + s.completedEntries() + " / " + s.totalEntries() + "，失败 " + s.failedEntries(), lineX, y + 36, 0xFFFFFFFF);
+		// 等待模型响应的实时可见性（修复「任务卡住无提示」）：显示已等待秒数、单次超时与并发说明
+		if (state.isWaitingForModel()) {
+			long waited = state.waitingSeconds();
+			int to = state.waitingTimeoutSeconds();
+			String waitLine = "正在等待模型响应：已等待 " + waited + "s" + (to > 0 ? "（单次超时 " + to + "s）" : "")
+					+ "  —— 模型生成整批译文需要时间；若持续超过单次超时，将自动重试/拆小批次";
+			g.text(font, ModListEntry.trimWithEllipsis(font, waitLine, textMax), lineX, y + 48, 0xFF55FFFF);
+		} else if (s.status() == GuiState.Status.PAUSED) {
+			g.text(font, ModListEntry.trimWithEllipsis(font, "已暂停：点「继续」恢复；「取消」会中止在途请求并停止后续队列", textMax),
+					lineX, y + 48, 0xFF888888);
+		}
 
 		int barX = 20;
-		int barY = y + 52;
+		int barY = y + 64;
 		int barW = width - 40;
 		int barH = 12;
 		g.fill(barX, barY, barX + barW, barY + barH, 0xFF333333);
@@ -98,7 +109,7 @@ public class TranslationTaskScreen extends AimlScreen {
 		}
 
 		// Y9：暂停/取消在批次边界生效的提示（底部按钮上方一行灰字）
-		g.text(font, "提示：暂停在当前批次结束后生效；取消会中止在途请求并停止后续队列", barX, height - 40, 0xFF888888);
+		g.text(font, "提示：暂停在当前批次结束后生效；取消会立即中止在途请求并停止后续队列；译完一个 Mod 每批已自动落盘", barX, height - 40, 0xFF888888);
 
 		// J1：失败/超时/校验错误明细（最多展示 4 条，每条按可用宽度截断，超出用「…」）
 		List<String> errors = state.lastErrors();

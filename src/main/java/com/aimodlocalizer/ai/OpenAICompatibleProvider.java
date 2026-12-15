@@ -24,8 +24,13 @@ import java.util.concurrent.CompletionException;
  *   <li>鉴权：{@code Authorization: Bearer <apiKey>}（apiKey 为空时不带该头，便于本地 mock 测试）；</li>
  *   <li>响应解析：取 {@code choices[0].message.content}，作为<b>原始文本</b>返回，交由
  *       {@link TranslationValidator} 解析校验；</li>
- *   <li>HTTP 走 JDK {@code java.net.http.HttpClient} 的异步 API，超时来自请求参数，可被
- *       {@link CompletableFuture#cancel(boolean)} 取消。</li>
+ *   <li>HTTP 走 JDK {@code java.net.http.HttpClient} 的异步 API；超时有两层：
+ *       <ul>
+ *         <li>{@code HttpRequest.timeout(...)}（JDK 语义：只覆盖到「收到响应头」）；</li>
+ *         <li>本类额外加的<b>整体超时</b>（{@code request.timeout()} 秒，含响应体读取）：到点返回
+ *             {@link TranslateBatchResult#timeout(String)} 并取消底层 HTTP 交换（{@code raw.cancel(true)}）；</li>
+ *       </ul>
+ *       返回的 {@link CompletableFuture#cancel(boolean)} 也会连带中止底层 HTTP 交换（用户取消立即生效）。</li>
  * </ul>
  *
  * <p>安全：{@code apiKey} 只出现在出站请求头里，绝不打印、绝不落日志；{@link #toString()} 已脱敏。</p>
@@ -47,6 +52,7 @@ public final class OpenAICompatibleProvider implements AIProvider {
 		this.apiKey = apiKey == null ? "" : apiKey;
 		this.httpClient = HttpClient.newBuilder()
 				.connectTimeout(Duration.ofSeconds(30))
+				.followRedirects(HttpClient.Redirect.NORMAL)
 				.build();
 	}
 
@@ -58,8 +64,41 @@ public final class OpenAICompatibleProvider implements AIProvider {
 		} catch (RuntimeException e) {
 			return CompletableFuture.completedFuture(TranslateBatchResult.failure("构建请求失败: " + describe(e)));
 		}
-		return httpClient.sendAsync(httpRequest, HttpResponse.BodyHandlers.ofString())
-				.handle(this::toResult);
+		// 整体超时（修复「翻译卡住」）：JDK HttpRequest.timeout 只覆盖「等到响应头」——服务端返回 200 响应头后
+		// 响应体（模型生成内容）慢/挂起时该超时不会触发。这里对「整条链路（含响应体读取）」再加一个整体 deadline：
+		// 到点返回 timedOut 结果并取消底层 HTTP 交换（raw.cancel(true)）。同时支持调用方 cancel(true) 立即取消。
+		final long totalSeconds = totalTimeoutSeconds(request);
+		final CompletableFuture<HttpResponse<String>> raw = httpClient.sendAsync(httpRequest, HttpResponse.BodyHandlers.ofString());
+		final CompletableFuture<TranslateBatchResult> out = new CompletableFuture<>();
+		// 调用方 cancel(true)：立即完成（CancellationException）并中止底层 HTTP 交换
+		out.whenComplete((r, e) -> {
+			if (out.isCancelled()) {
+				raw.cancel(true);
+			}
+		});
+		// 底层响应（成功 / 失败 / 超时 / 取消）→ 翻译结果
+		raw.whenComplete((response, error) -> {
+			if (out.isDone()) {
+				return; // 已整体超时或已被调用方取消：结果丢弃
+			}
+			out.complete(toResult(response, error));
+		});
+		// 整体 deadline（含响应体读取）：到点仍未完成 → 返回超时结果 + 取消底层交换
+		CompletableFuture.delayedExecutor(totalSeconds, java.util.concurrent.TimeUnit.SECONDS).execute(() -> {
+			if (out.complete(TranslateBatchResult.timeout("请求超时（整体 >" + totalSeconds + "s，含响应体读取）"))) {
+				raw.cancel(true);
+			}
+		});
+		return out;
+	}
+
+	private static long totalTimeoutSeconds(TranslateBatchRequest request) {
+		Duration t = request == null ? null : request.timeout();
+		if (t == null) {
+			return 60L;
+		}
+		long seconds = t.toMillis() / 1000L;
+		return Math.max(1L, seconds);
 	}
 
 	private TranslateBatchResult toResult(HttpResponse<String> response, Throwable error) {

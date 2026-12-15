@@ -560,4 +560,113 @@ class TranslationManagerTest {
 			manager.close();
 		}
 	}
+
+	// ------------------------------------------------------------------
+	// 修复「翻译卡住」：整体超时（含慢 body）、超时拆半重试、取消立即返回、活动回调
+	// ------------------------------------------------------------------
+
+	@Test
+	void slowBodyAfter200HeadersTimesOutOverallAndDoesNotHang() throws Exception {
+		// 现场复现：200 响应头立刻返回，但 body 延迟 8s；timeout=1s、maxRetries=0。
+		// 修复后应在约 1s（整体超时）内返回失败，而不是等 8s 甚至永久挂住。
+		try (MockOpenAiServer server = new MockOpenAiServer((p, m, b, a) ->
+				MockOpenAiServer.Response.okSlowBody(MockOpenAiServer.chatResponse(translationsContent()), 8000L))) {
+			OpenAICompatibleProvider provider = new OpenAICompatibleProvider(server.url(), "");
+			TranslationManager manager = new TranslationManager(provider, config(server.url(), 1, 0, 50, 1),
+					new TranslationCache(), null, Throttler.disabled());
+			long start = System.nanoTime();
+			TranslationManager.TranslateResult result = manager.translate(request()).get(15, TimeUnit.SECONDS);
+			long elapsedMs = (System.nanoTime() - start) / 1_000_000L;
+			System.out.println("[timeout-evidence] manager slowBody timeout=1s bodyDelay=8000ms elapsedMs=" + elapsedMs
+					+ " failedKeys=" + result.failedKeys() + " errors=" + result.errors());
+			assertEquals(2, result.failedKeys(), "两键都应失败（超时）");
+			assertEquals(0, result.translatedKeys());
+			assertTrue(result.errors().stream().anyMatch(s -> s.contains("超时")), "errors=" + result.errors());
+			assertTrue(elapsedMs < 4500L, "应在整体超时（约 1s）内返回，不能拖到 8s 的 body 写完，实际=" + elapsedMs + "ms");
+			manager.close();
+		}
+	}
+
+	@Test
+	void timeoutOnMultiKeyBatchSplitsInHalfInsteadOfResendingWholeBatch() throws Exception {
+		// 3 条一批、timeout=1s：第一次整批请求「卡在慢 body」→ 超时后不原样重发，而是拆成 2 + 1 两个子批；
+		// 子批很快返回成功（mock：批次条数 > 1 时慢 body 4s，条数 == 1 时立即返回）。
+		java.util.concurrent.atomic.AtomicInteger bigAttempts = new java.util.concurrent.atomic.AtomicInteger();
+		java.util.concurrent.atomic.AtomicInteger smallRequests = new java.util.concurrent.atomic.AtomicInteger();
+		try (MockOpenAiServer server = new MockOpenAiServer((p, m, b, a) -> {
+			JsonObject entries = extractEntries(b);
+			JsonObject tr = new JsonObject();
+			for (String k : entries.keySet()) {
+				tr.addProperty(k, "译:" + entries.get(k).getAsString());
+			}
+			String resp = MockOpenAiServer.chatResponse(MockOpenAiServer.contentOf(tr));
+			if (entries.size() >= 3) {
+				bigAttempts.incrementAndGet();
+				return MockOpenAiServer.Response.okSlowBody(resp, 4000L); // 3 条大 batch：头立刻回、body 4s 才写完 → 超过 1s 超时
+			}
+			smallRequests.incrementAndGet();
+			return MockOpenAiServer.Response.ok(resp);
+		})) {
+			OpenAICompatibleProvider provider = new OpenAICompatibleProvider(server.url(), "");
+			// maxRetries=1（attempts=2），batchSize=50 → 3 键同属 1 批；超时后拆半（子批各带完整重试预算）
+			TranslationManager manager = new TranslationManager(provider, config(server.url(), 1, 1, 50, 1),
+					new TranslationCache(), null, Throttler.disabled());
+			long start = System.nanoTime();
+			TranslationManager.TranslateResult result = manager.translate(
+					new TranslationManager.TranslateRequest("splitmod", "splitmod", "zh_cn", threeEntries())).get(30, TimeUnit.SECONDS);
+			long elapsedMs = (System.nanoTime() - start) / 1_000_000L;
+			System.out.println("[timeout-evidence] splitRetry bigAttempts=" + bigAttempts.get() + " smallRequests=" + smallRequests.get()
+					+ " elapsedMs=" + elapsedMs + " translated=" + result.translatedKeys());
+			assertEquals(1, bigAttempts.get(), "超时后不应把同一份 3 条大 batch 原样重发（只应发 1 次整批）");
+			assertEquals(2, smallRequests.get(), "应拆成 2 条 + 1 条两个子批（各一次请求）");
+			assertEquals(3, result.translatedKeys(), "子批全部成功，3 键都应译出");
+			assertEquals(0, result.failedKeys());
+			assertTrue(result.errors().isEmpty(), "errors=" + result.errors());
+			assertEquals("译:One", result.translations().get("k1"));
+			assertEquals("译:Two", result.translations().get("k2"));
+			assertEquals("译:Three", result.translations().get("k3"));
+			manager.close();
+		}
+	}
+
+	@Test
+	void cancelDuringSlowBodyReturnsImmediatelyFromManager() throws Exception {
+		// 用户点取消：在途请求（慢 body、timeout=30s）必须立刻以 cancelled 结果返回，不等待超时
+		CountDownLatch onReq = new CountDownLatch(1);
+		try (MockOpenAiServer server = new MockOpenAiServer((p, m, b, a) ->
+				MockOpenAiServer.Response.okSlowBody(MockOpenAiServer.chatResponse(translationsContent()), 9000L))) {
+			server.setOnRequest(onReq);
+			OpenAICompatibleProvider provider = new OpenAICompatibleProvider(server.url(), "");
+			TranslationManager manager = new TranslationManager(provider, config(server.url(), 30, 0, 50, 1),
+					new TranslationCache(), null, Throttler.disabled());
+			CompletableFuture<TranslationManager.TranslateResult> future = manager.translate(request());
+			assertTrue(onReq.await(5, TimeUnit.SECONDS), "请求应已到达 mock 服务器");
+			Thread.sleep(150);
+			long start = System.nanoTime();
+			manager.cancel();
+			TranslationManager.TranslateResult result = future.get(3, TimeUnit.SECONDS);
+			long elapsedMs = (System.nanoTime() - start) / 1_000_000L;
+			System.out.println("[timeout-evidence] cancelDuringSlowBody elapsedMs=" + elapsedMs + " cancelled=" + result.cancelled());
+			assertTrue(result.cancelled(), "取消后应返回 cancelled 结果");
+			assertTrue(elapsedMs < 2000L, "取消应在 2s 内返回（不等待 30s 超时或 9s body），实际=" + elapsedMs + "ms");
+			manager.close();
+		}
+	}
+
+	@Test
+	void activityListenerReportsRequestStartAndCompletion() throws Exception {
+		try (MockOpenAiServer server = new MockOpenAiServer(echoTranslator(0))) {
+			OpenAICompatibleProvider provider = new OpenAICompatibleProvider(server.url(), "");
+			TranslationManager manager = new TranslationManager(provider, config(server.url(), 30, 0, 1, 3),
+					new TranslationCache(), null, Throttler.disabled());
+			java.util.List<String> phases = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+			manager.setActivityListener(a -> phases.add(a.phase() + ":" + a.keys() + ":" + a.timeoutSeconds()));
+			TranslationManager.TranslateResult result = manager.translate(
+					new TranslationManager.TranslateRequest("actmod", "actmod", "zh_cn", threeEntries())).get(30, TimeUnit.SECONDS);
+			assertEquals(3, result.translatedKeys());
+			assertEquals(3, phases.stream().filter(p -> p.startsWith("request:1:30")).count(), "3 个单条批次各一次 request(timeout=30)");
+			assertEquals(3, phases.stream().filter(p -> p.startsWith("done:1:30")).count(), "3 次 done");
+			manager.close();
+		}
+	}
 }

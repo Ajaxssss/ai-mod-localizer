@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aimodlocalizer.pack.ResourcePackGeneratorTest" tests="15" skipped="0" failures="0" errors="0" timestamp="2026-12-15T19:38:52.052Z" hostname="QROYS" time="0.72">
+  <properties/>
+  <testcase name="failuresDoNotDamageOldPack(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.055"/>
+  <testcase name="declaredEmptyNamespaceClearsOldEntries(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.03"/>
+  <testcase name="invalidNamespaceTranslationsAreRejectedByConstructor()" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.002"/>
+  <testcase name="backupCleanupFailureIsReportedButNewPackStillSucceeds(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.033"/>
+  <testcase name="rollbackWhenReplacingOldPackFailsRestoresOldPackByteForByte(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.1"/>
+  <testcase name="repeatedPublishOfSameInputProducesIdenticalPack(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.035"/>
+  <testcase name="modernWithPositiveMaxMinorPublishesAndValidatesArrayMaxFormat(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.019"/>
+  <testcase name="undeclaredNamespaceFromPreviousIsKeptWhileDeclaredOneIsAuthoritative(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.064"/>
+  <testcase name="legacyFormatWritesPackFormatAndSupportedFormats(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.027"/>
+  <testcase name="corruptPreviousPackFileIsTreatedAsEmpty(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.055"/>
+  <testcase name="emptyInputsAndEmptyNamespacesProducePackWithoutAssets(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.036"/>
+  <testcase name="humanOverridesGenerated(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.036"/>
+  <testcase name="keepPreviousNamespacesProtectsNamespaceWithBadInput(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.041"/>
+  <testcase name="firstPublishCreatesPackWithMultipleNamespaces(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.034"/>
+  <testcase name="updatesKeepPreviousEntriesAndHumanCanOverrideOld(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.144"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

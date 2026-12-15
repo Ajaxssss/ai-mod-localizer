@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aimodlocalizer.ai.OpenAICompatibleProviderTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-15T19:38:40.878Z" hostname="QROYS" time="2.267">
+  <properties/>
+  <testcase name="missingChoicesBecomesFailure()" classname="com.aimodlocalizer.ai.OpenAICompatibleProviderTest" time="0.194"/>
+  <testcase name="toStringRedactsApiKey()" classname="com.aimodlocalizer.ai.OpenAICompatibleProviderTest" time="0.003"/>
+  <testcase name="buildsCorrectRequestUrlBodyAndAuth()" classname="com.aimodlocalizer.ai.OpenAICompatibleProviderTest" time="0.009"/>
+  <testcase name="httpErrorBecomesFailure()" classname="com.aimodlocalizer.ai.OpenAICompatibleProviderTest" time="0.013"/>
+  <testcase name="cancelDuringSlowBodyReturnsImmediately()" classname="com.aimodlocalizer.ai.OpenAICompatibleProviderTest" time="0.017"/>
+  <testcase name="slowServerIsClassifiedAsTimeout()" classname="com.aimodlocalizer.ai.OpenAICompatibleProviderTest" time="1.005"/>
+  <testcase name="returnsFutureNotBlockingCall()" classname="com.aimodlocalizer.ai.OpenAICompatibleProviderTest" time="0.003"/>
+  <testcase name="slowBodyAfter200HeadersIsStillTimedOutByOverallDeadline()" classname="com.aimodlocalizer.ai.OpenAICompatibleProviderTest" time="1.011"/>
+  <testcase name="parsesResponseContent()" classname="com.aimodlocalizer.ai.OpenAICompatibleProviderTest" time="0.007"/>
+  <system-out><![CDATA[[timeout-evidence] slowBodyAfter200Headers timeout=1s bodyDelay=6000ms elapsedMs=1000 timedOut=true
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

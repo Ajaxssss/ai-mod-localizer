@@ -1,5 +1,7 @@
 package com.aimodlocalizer.ai;
 
+import com.aimodlocalizer.AiModLocalizer;
+
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -32,12 +34,15 @@ import java.util.concurrent.atomic.AtomicInteger;
  *   <li><b>缓存</b>：先查 {@link TranslationCache} 跳过已翻译/手工锁定条目，成功后再写回缓存；</li>
  *   <li><b>重试/校验</b>：每个批次调用 {@link TranslationValidator} 校验，失败按 {@link AIConfig#maxRetries()}
  *       重试，连续失败记错误但绝不覆盖既有官方/人工译文（缓存层有手工锁保护）；</li>
- *   <li><b>超时</b>：请求超时来自 {@link AIConfig#timeoutSeconds()}，另有 get 兜底超时；</li>
- *   <li><b>取消</b>：{@link #cancel()} 置位取消标志并 cancel 在途 HTTP future；</li>
+ *   <li><b>超时</b>：请求超时来自 {@link AIConfig#timeoutSeconds()}（provider 侧覆盖到响应体读取结束 + 本类 get 兜底超时）；
+ *       超时后若该批条目数 &gt; 1 且还有重试预算，则把批次<b>对半拆分</b>后重试（避免把同一份大 batch 原样重发给模型）；</li>
+ *   <li><b>观测</b>：每次请求开始/完成/超时/失败/拆批输出一行 INFO 日志（只含 modId/namespace/批次数/条数/耗时，绝不含 key 或响应体），
+ *       并通过 {@link ActivityListener} 通知 GUI「正在等待模型响应」的计时起点；</li>
+ *   <li><b>取消</b>：{@link #cancel()} 置位取消标志并 cancel 在途 HTTP future（会连带中止底层 HTTP 交换，立即返回）；</li>
  *   <li><b>限流</b>：批次之间走 {@link Throttler} 最小间隔节流。</li>
  * </ul>
  *
- * <p>安全：本类不打印日志，也不持有 API key 之外的任何明文凭据（API key 只在 {@link AIProvider} 内部使用）。</p>
+ * <p>安全：本类不打印 apiKey，也不打印请求/响应体内容（日志只有计数、耗时与简短错误摘要）。</p>
  */
 public final class TranslationManager implements AutoCloseable {
 
@@ -66,6 +71,25 @@ public final class TranslationManager implements AutoCloseable {
 			namespace = namespace == null ? "" : namespace;
 			translations = translations == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(translations));
 		}
+	}
+
+	/**
+	 * 请求级活动（后台线程）：{@code phase} ∈ request（开始等待模型响应）/ done / timeout / failed / retry / split / cancelled。
+	 * 供 {@link TranslationCoordinator} 与 GUI 显示「正在等待 Ns（单次超时 60s）」，也便于日志定位。
+	 */
+	public record Activity(String modId, String namespace, int batchIndex, int batchCount, int keys,
+			int attempt, int maxAttempts, int timeoutSeconds, String phase) {
+		public Activity {
+			modId = modId == null ? "" : modId;
+			namespace = namespace == null ? "" : namespace;
+			phase = phase == null ? "" : phase;
+		}
+	}
+
+	/** 请求级活动回调（后台线程调用）。 */
+	@FunctionalInterface
+	public interface ActivityListener {
+		void onActivity(Activity activity);
 	}
 
 	/** 一次翻译请求。 */
@@ -108,6 +132,7 @@ public final class TranslationManager implements AutoCloseable {
 	private final AtomicBoolean running = new AtomicBoolean(false);
 	private final Object pauseLock = new Object();
 	private volatile BatchProgressListener batchListener;
+	private volatile ActivityListener activityListener;
 
 	public TranslationManager(AIProvider provider, AIConfig config, TranslationCache cache) {
 		this(provider, config, cache, null, Throttler.defaultRate());
@@ -202,6 +227,22 @@ public final class TranslationManager implements AutoCloseable {
 	/** 设置富进度回调（每批完成时调用）。 */
 	public void setBatchProgressListener(BatchProgressListener batchListener) {
 		this.batchListener = batchListener;
+	}
+
+	/** 设置请求级活动回调（每次请求开始/结束/超时/拆批时调用）。 */
+	public void setActivityListener(ActivityListener activityListener) {
+		this.activityListener = activityListener;
+	}
+
+	private void notifyActivity(Activity activity) {
+		ActivityListener l = activityListener;
+		if (l != null) {
+			try {
+				l.onActivity(activity);
+			} catch (RuntimeException ignored) {
+				// 回调异常不影响主流程
+			}
+		}
 	}
 
 	@Override
@@ -304,7 +345,8 @@ public final class TranslationManager implements AutoCloseable {
 				for (String key : batchKeys) {
 					batch.put(key, input.get(key));
 				}
-				Map<String, String> translated = translateBatchWithRetry(batch, request, targetLang, errors);
+				Map<String, String> translated = translateBatchWithRetry(batch, request, targetLang, errors,
+						new BatchContext(modId, namespace, batchIndex, batchCount));
 				Map<String, String> batchTranslations = new LinkedHashMap<>();
 				for (String key : batchKeys) {
 					String value = translated.get(key);
@@ -357,9 +399,11 @@ public final class TranslationManager implements AutoCloseable {
 						batch.put(key, input.get(key));
 					}
 					final List<String> keysCopy = List.copyOf(batchKeys);
+					final int batchNo = tasks.size() + 1;
 					tasks.add(CompletableFuture.runAsync(() -> {
 						try {
-							Map<String, String> translated = translateBatchWithRetry(batch, request, targetLang, errors);
+							Map<String, String> translated = translateBatchWithRetry(batch, request, targetLang, errors,
+									new BatchContext(modId, namespace, batchNo, batchCount));
 							Map<String, String> batchTranslations = new LinkedHashMap<>();
 							for (String key : keysCopy) {
 								String value = translated.get(key);
@@ -421,9 +465,38 @@ public final class TranslationManager implements AutoCloseable {
 		}
 	}
 
+	/** 批次上下文（日志/活动回调用）：所属 modId / namespace / 第几批 / 共几批。 */
+	private record BatchContext(String modId, String namespace, int batchIndex, int batchCount) {
+	}
+
+	private static long elapsedMs(long startNanos) {
+		return (System.nanoTime() - startNanos) / 1_000_000L;
+	}
+
+	private static void info(String fmt, Object... args) {
+		try {
+			AiModLocalizer.LOGGER.info("[AI Mod Localizer] " + fmt, args);
+		} catch (Throwable ignored) {
+			// 日志失败不影响翻译
+		}
+	}
+
+	/**
+	 * 翻译一个批次（含校验重试）。
+	 *
+	 * <p>重试策略：
+	 * <ul>
+	 *   <li>普通失败 / 校验失败 / 超时：按 {@link AIConfig#maxRetries()} 重试；</li>
+	 *   <li><b>超时且 batch.size() &gt; 1 且还有重试预算</b>：把该批<b>对半拆成两个子批</b>递归翻译（每个子批各自有完整的重试预算），
+	 *       不再把同一份大 batch 原样重发给模型——大 batch 在慢模型上更容易再次超时，且会重复计费；</li>
+	 *   <li>{@code batch.size() == 1} 的超时继续按原逻辑重试同一单条，全部失败后记入 errors。</li>
+	 * </ul>
+	 * 每次请求开始/完成/超时/失败/拆批都输出一行 INFO 日志（只有 mod/ns/批号/条数/耗时，不含 key 或响应体）。
+	 */
 	private Map<String, String> translateBatchWithRetry(Map<String, String> batch, TranslateRequest request,
-			String targetLang, List<String> errors) {
+			String targetLang, List<String> errors, BatchContext ctx) {
 		int attempts = config.maxRetries() + 1;
+		int timeoutSeconds = config.timeoutSeconds();
 		for (int attempt = 0; attempt < attempts; attempt++) {
 			if (cancelled.get()) {
 				return Map.of();
@@ -436,49 +509,94 @@ public final class TranslationManager implements AutoCloseable {
 				return Map.of();
 			}
 
+			final int attemptNo = attempt + 1;
+			final long startNanos = System.nanoTime();
+			info("translate request | mod={} ns={} batch={}/{} keys={} attempt={}/{} timeout={}s",
+					ctx.modId(), ctx.namespace(), ctx.batchIndex(), ctx.batchCount(), batch.size(), attemptNo, attempts, timeoutSeconds);
+			notifyActivity(new Activity(ctx.modId(), ctx.namespace(), ctx.batchIndex(), ctx.batchCount(), batch.size(),
+					attemptNo, attempts, timeoutSeconds, "request"));
+
 			CompletableFuture<TranslateBatchResult> future;
 			try {
 				future = provider.translateBatch(new TranslateBatchRequest(batch, targetLang, config.model(),
-						config.temperature(), config.maxTokens(), Duration.ofSeconds(config.timeoutSeconds())));
+						config.temperature(), config.maxTokens(), Duration.ofSeconds(timeoutSeconds)));
 			} catch (RuntimeException e) {
 				errors.add("provider 调用失败: " + describe(e));
+				info("translate failed | mod={} ns={} batch={}/{} keys={} attempt={}/{} error=provider-call-threw: {}",
+						ctx.modId(), ctx.namespace(), ctx.batchIndex(), ctx.batchCount(), batch.size(), attemptNo, attempts, describe(e));
+				notifyActivity(new Activity(ctx.modId(), ctx.namespace(), ctx.batchIndex(), ctx.batchCount(), batch.size(),
+						attemptNo, attempts, timeoutSeconds, "failed"));
 				return Map.of();
 			}
 			inFlight.add(future);
 			if (cancelled.get()) {
 				future.cancel(true);
 				inFlight.remove(future);
+				notifyActivity(new Activity(ctx.modId(), ctx.namespace(), ctx.batchIndex(), ctx.batchCount(), batch.size(),
+						attemptNo, attempts, timeoutSeconds, "cancelled"));
 				return Map.of();
 			}
+			boolean timedOut = false;
 			try {
-				TranslateBatchResult result = future.get(config.timeoutSeconds() + 2L, TimeUnit.SECONDS);
+				TranslateBatchResult result = future.get(timeoutSeconds + 2L, TimeUnit.SECONDS);
 				if (result.success()) {
 					TranslationValidator.ValidationResult v = TranslationValidator.validate(batch, result.content());
 					if (v.valid()) {
+						info("translate done | mod={} ns={} batch={}/{} keys={} attempt={}/{} took={}ms",
+								ctx.modId(), ctx.namespace(), ctx.batchIndex(), ctx.batchCount(), batch.size(), attemptNo, attempts, elapsedMs(startNanos));
+						notifyActivity(new Activity(ctx.modId(), ctx.namespace(), ctx.batchIndex(), ctx.batchCount(), batch.size(),
+								attemptNo, attempts, timeoutSeconds, "done"));
 						return v.translations();
 					}
 					if (attempt == attempts - 1) {
 						errors.add("校验失败（重试 " + attempt + " 次后）: " + String.join("; ", v.issues()));
+						info("translate failed | mod={} ns={} batch={}/{} keys={} attempt={}/{} took={}ms error=validation: {}",
+								ctx.modId(), ctx.namespace(), ctx.batchIndex(), ctx.batchCount(), batch.size(), attemptNo, attempts, elapsedMs(startNanos), String.join("; ", v.issues()));
+						notifyActivity(new Activity(ctx.modId(), ctx.namespace(), ctx.batchIndex(), ctx.batchCount(), batch.size(),
+								attemptNo, attempts, timeoutSeconds, "failed"));
 						return Map.of();
 					}
-				} else if (attempt == attempts - 1) {
-					// 超时与普通失败（网络错误/非 2xx/解析失败）区分记录，超时单独分类
+					info("translate retry | mod={} ns={} batch={}/{} keys={} attempt={}/{} reason=validation took={}ms",
+							ctx.modId(), ctx.namespace(), ctx.batchIndex(), ctx.batchCount(), batch.size(), attemptNo, attempts, elapsedMs(startNanos));
+				} else {
 					if (result.timedOut()) {
-						errors.add("超时（>" + config.timeoutSeconds() + "s）");
-					} else {
-						errors.add("翻译失败: " + result.error());
+						timedOut = true;
 					}
-					return Map.of();
+					if (attempt == attempts - 1) {
+						// 超时与普通失败（网络错误/非 2xx/解析失败）区分记录，超时单独分类
+						if (timedOut) {
+							errors.add("超时（>" + timeoutSeconds + "s）");
+						} else {
+							errors.add("翻译失败: " + result.error());
+						}
+						info("translate {} | mod={} ns={} batch={}/{} keys={} attempt={}/{} took={}ms error={}",
+								timedOut ? "timeout" : "failed", ctx.modId(), ctx.namespace(), ctx.batchIndex(), ctx.batchCount(),
+								batch.size(), attemptNo, attempts, elapsedMs(startNanos), result.error());
+						notifyActivity(new Activity(ctx.modId(), ctx.namespace(), ctx.batchIndex(), ctx.batchCount(), batch.size(),
+								attemptNo, attempts, timeoutSeconds, timedOut ? "timeout" : "failed"));
+						return Map.of();
+					}
+					info("translate {} | mod={} ns={} batch={}/{} keys={} attempt={}/{} took={}ms -> will retry, error={}",
+							timedOut ? "timeout" : "failed", ctx.modId(), ctx.namespace(), ctx.batchIndex(), ctx.batchCount(),
+							batch.size(), attemptNo, attempts, elapsedMs(startNanos), result.error());
 				}
 			} catch (TimeoutException e) {
-				// 防御性兜底：provider 正常时其自身超时已折叠进 result.timedOut()，此处仅在 provider future 永不完成时触发
+				// 防御性兜底：provider 正常时其自身整体超时已折叠进 result.timedOut()，此处仅在 provider future 永不完成时触发
 				future.cancel(true);
+				timedOut = true;
+				info("translate timeout | mod={} ns={} batch={}/{} keys={} attempt={}/{} took={}ms (get fallback >{}s)",
+						ctx.modId(), ctx.namespace(), ctx.batchIndex(), ctx.batchCount(), batch.size(), attemptNo, attempts,
+						elapsedMs(startNanos), timeoutSeconds + 2L);
 				if (attempt == attempts - 1) {
-					errors.add("超时（>" + config.timeoutSeconds() + "s）");
+					errors.add("超时（>" + timeoutSeconds + "s）");
+					notifyActivity(new Activity(ctx.modId(), ctx.namespace(), ctx.batchIndex(), ctx.batchCount(), batch.size(),
+							attemptNo, attempts, timeoutSeconds, "timeout"));
 					return Map.of();
 				}
 			} catch (CancellationException e) {
 				cancelled.set(true);
+				notifyActivity(new Activity(ctx.modId(), ctx.namespace(), ctx.batchIndex(), ctx.batchCount(), batch.size(),
+						attemptNo, attempts, timeoutSeconds, "cancelled"));
 				return Map.of();
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
@@ -488,17 +606,54 @@ public final class TranslationManager implements AutoCloseable {
 				if (attempt == attempts - 1) {
 					Throwable cause = e.getCause();
 					boolean isTimeout = cause instanceof HttpTimeoutException;
-					errors.add(isTimeout ? "超时（>" + config.timeoutSeconds() + "s）" : "请求异常: " + describe(cause));
+					errors.add(isTimeout ? "超时（>" + timeoutSeconds + "s）" : "请求异常: " + describe(cause));
+					info("translate {} | mod={} ns={} batch={}/{} keys={} attempt={}/{} took={}ms error={}",
+							isTimeout ? "timeout" : "failed", ctx.modId(), ctx.namespace(), ctx.batchIndex(), ctx.batchCount(),
+							batch.size(), attemptNo, attempts, elapsedMs(startNanos), describe(cause));
+					notifyActivity(new Activity(ctx.modId(), ctx.namespace(), ctx.batchIndex(), ctx.batchCount(), batch.size(),
+							attemptNo, attempts, timeoutSeconds, isTimeout ? "timeout" : "failed"));
 					return Map.of();
 				}
 			} finally {
 				inFlight.remove(future);
 			}
 
+			if (timedOut && batch.size() > 1) {
+				// 超时拆半重试：不再把同一份大 batch 原样重发（慢模型 + 大 batch 易连续超时并重复计费）
+				return retrySplitInHalf(batch, request, targetLang, errors, ctx);
+			}
 			// 重试前简单退避，避免紧贴失败
-			sleepQuietly(attempt * 200L);
+			sleepQuietly((attempt + 1) * 200L);
 		}
 		return Map.of();
+	}
+
+	/** 把超时的大批次按条目顺序对半拆成两个子批，各自递归翻译（子批有各自的重试/再拆分预算），结果合并返回。 */
+	private Map<String, String> retrySplitInHalf(Map<String, String> batch, TranslateRequest request,
+			String targetLang, List<String> errors, BatchContext ctx) {
+		List<String> keys = new ArrayList<>(batch.keySet());
+		int mid = keys.size() / 2;
+		Map<String, String> left = new LinkedHashMap<>();
+		Map<String, String> right = new LinkedHashMap<>();
+		for (int i = 0; i < keys.size(); i++) {
+			String key = keys.get(i);
+			if (i < mid) {
+				left.put(key, batch.get(key));
+			} else {
+				right.put(key, batch.get(key));
+			}
+		}
+		info("translate split | mod={} ns={} batch={}/{} timeout on {} keys -> retry as {} + {}",
+				ctx.modId(), ctx.namespace(), ctx.batchIndex(), ctx.batchCount(), batch.size(), left.size(), right.size());
+		notifyActivity(new Activity(ctx.modId(), ctx.namespace(), ctx.batchIndex(), ctx.batchCount(), batch.size(),
+				0, 0, config.timeoutSeconds(), "split"));
+		Map<String, String> merged = new LinkedHashMap<>();
+		merged.putAll(translateBatchWithRetry(left, request, targetLang, errors, ctx));
+		if (cancelled.get()) {
+			return merged;
+		}
+		merged.putAll(translateBatchWithRetry(right, request, targetLang, errors, ctx));
+		return merged;
 	}
 
 	private void notifyProgress(int completed, int total, int failed) {

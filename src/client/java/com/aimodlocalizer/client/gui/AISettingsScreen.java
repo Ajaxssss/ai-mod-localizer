@@ -235,6 +235,17 @@ public class AISettingsScreen extends AimlScreen {
 		g.enableScissor(0, viewportTop, width, viewportBottom);
 		// 跨版本：AimlScreen 提供 extractWidgets(...) 渲染 Screen 的全部 renderable（低版本带鼠标/partialTick）
 		extractWidgets(g, mouseX, mouseY, partialTick); // 所有 renderable 都在这画（底栏按钮在视口外，会被裁掉，稍后手动补画）
+		// 纯文案提示（画在标签列下方，不与输入框重叠）：大 batch 在慢模型上更容易超时，超时后会自动拆半重试
+		if (scrollWidgets.size() > 7) {
+			int batchHintY = scrollBaseY.get(5) + 15 - scrollOffset;
+			if (batchHintY >= viewportTop - 2 && batchHintY <= viewportBottom - 8) {
+				g.text(font, "慢模型建议 10~20", LABEL_X, batchHintY, 0xFF8899AA);
+			}
+			int timeoutHintY = scrollBaseY.get(6) + 15 - scrollOffset;
+			if (timeoutHintY >= viewportTop - 2 && timeoutHintY <= viewportBottom - 8) {
+				g.text(font, "超时自动拆批重试", LABEL_X, timeoutHintY, 0xFF8899AA);
+			}
+		}
 		for (int row = 0; row < ROW_COUNT; row++) {
 			int labelY = contentTop + row * ROW_H + 6 - scrollOffset;
 			if (labelY >= viewportTop - 2 && labelY <= viewportBottom - 8) {

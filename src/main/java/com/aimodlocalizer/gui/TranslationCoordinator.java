@@ -61,6 +61,13 @@ public final class TranslationCoordinator {
 		void pause();
 
 		void resume();
+
+		/**
+		 * 请求级活动回调（开始等待模型响应 / 完成 / 超时 / 失败 / 拆批 / 取消）。
+		 * 默认 no-op，兼容既有假实现；生产由 AimlGuiClient 的适配器转给 TranslationManager.setActivityListener。
+		 */
+		default void setActivityListener(Consumer<TranslationManager.Activity> listener) {
+		}
 	}
 
 	/** 译文落盘抽象：把某 namespace 的译文合并写盘并返回合并后总键数（测试可注入临时目录上的 {@link AiTranslationStore} 适配）。 */
@@ -219,6 +226,7 @@ public final class TranslationCoordinator {
 	public void cancel() {
 		cancelRequested = true;
 		pauseRequested = false;
+		state.onModelResponse(); // 立即清除「等待模型响应」提示（在途请求取消后很快返回）
 		translator.cancel();
 	}
 
@@ -295,6 +303,14 @@ public final class TranslationCoordinator {
 			int[] modFailed = new int[1];
 			boolean[] modWrote = new boolean[1];
 			final String modId = mod.id();
+			// 「正在等待模型响应」可见性：请求开始记等待起点，完成/超时/失败/取消/拆批时清除
+			translator.setActivityListener(a -> {
+				if ("request".equals(a.phase())) {
+					state.onModelRequest(a.timeoutSeconds());
+				} else {
+					state.onModelResponse();
+				}
+			});
 			translator.setBatchListener(p -> {
 				// Phase 5「每批落盘」：该批成功的译文立即合并写入 zh_cn.ai.json（中途取消/崩溃/断电已译部分不丢）
 				if (!p.translations().isEmpty()) {
@@ -391,6 +407,7 @@ public final class TranslationCoordinator {
 
 		// 2.5) 资源包发布/启用/重载：整批队列结束后只调用一次（不在每个 Mod 结束后逐个重载，避免频繁重载资源包卡顿）；
 		// 取消/失败/部分写入也照样发布一次（已写出的译文要进包）。内部自行调度到渲染线程。
+		state.onModelResponse(); // 队列结束不再显示「等待模型响应」
 		if (!writtenByNs.isEmpty()) {
 			try {
 				onOutputPublished.run();

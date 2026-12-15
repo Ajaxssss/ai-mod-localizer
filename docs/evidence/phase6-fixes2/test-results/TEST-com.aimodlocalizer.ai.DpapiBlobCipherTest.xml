@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aimodlocalizer.ai.DpapiBlobCipherTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-15T19:38:40.706Z" hostname="QROYS" time="0.059">
+  <properties/>
+  <testcase name="sealAndOpenRoundTripWithRealDpapi()" classname="com.aimodlocalizer.ai.DpapiBlobCipherTest" time="0.05"/>
+  <testcase name="tamperedCiphertextFailsToOpen()" classname="com.aimodlocalizer.ai.DpapiBlobCipherTest" time="0.006"/>
+  <testcase name="tryCreateIsSafeOnThisPlatform()" classname="com.aimodlocalizer.ai.DpapiBlobCipherTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

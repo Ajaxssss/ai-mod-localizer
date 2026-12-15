@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aimodlocalizer.ai.TranslationCacheTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-15T19:38:43.350Z" hostname="QROYS" time="0.03">
+  <properties/>
+  <testcase name="corruptJsonLoadsAsEmpty()" classname="com.aimodlocalizer.ai.TranslationCacheTest" time="0.011"/>
+  <testcase name="manualEditIsProtectedFromAiOverwrite()" classname="com.aimodlocalizer.ai.TranslationCacheTest" time="0.001"/>
+  <testcase name="serializationRoundTrip()" classname="com.aimodlocalizer.ai.TranslationCacheTest" time="0.015"/>
+  <testcase name="skipsAlreadyTranslated()" classname="com.aimodlocalizer.ai.TranslationCacheTest" time="0.001"/>
+  <testcase name="manualEditSurvivesSourceChange()" classname="com.aimodlocalizer.ai.TranslationCacheTest" time="0.0"/>
+  <testcase name="modelChangeIsSeparateSlot()" classname="com.aimodlocalizer.ai.TranslationCacheTest" time="0.001"/>
+  <testcase name="sourceChangeCausesRetranslation()" classname="com.aimodlocalizer.ai.TranslationCacheTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
