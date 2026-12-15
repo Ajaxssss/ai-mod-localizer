@@ -89,6 +89,47 @@ class TranslationValidatorTest {
 	}
 
 	@Test
+	void unindexedPlaceholderOrderMismatchFails() {
+		// %s %d → %d %s：无索引占位符顺序颠倒，必须判失败
+		TranslationValidator.ValidationResult r = TranslationValidator.validate(
+				map("a", "Kill %s with %d coins"),
+				"{\"a\":\"用 %d 击杀 %s\"}");
+		assertFalse(r.valid());
+		assertTrue(r.issues().stream().anyMatch(s -> s.contains("占位符不一致")));
+	}
+
+	@Test
+	void unindexedPlaceholderOrderPreservedPasses() {
+		TranslationValidator.ValidationResult r = TranslationValidator.validate(
+				map("a", "%s %d"),
+				"{\"a\":\"%s %d\"}");
+		assertTrue(r.valid());
+	}
+
+	@Test
+	void indexedPlaceholderReorderPasses() {
+		// 有索引占位符 %1$s/%2$s 表达顺序语义，译文重排合法
+		TranslationValidator.ValidationResult r = TranslationValidator.validate(
+				map("a", "%1$s %2$s"),
+				"{\"a\":\"%2$s %1$s\"}");
+		assertTrue(r.valid());
+	}
+
+	@Test
+	void mixedPlaceholdersOnlyUnindexedOrderMatters() {
+		// 无索引 %s 顺序保持 + 有索引重排 → 通过
+		TranslationValidator.ValidationResult ok = TranslationValidator.validate(
+				map("a", "%s %1$s %2$s"),
+				"{\"a\":\"%s %2$s %1$s\"}");
+		assertTrue(ok.valid());
+		// 无索引 %s %d 顺序颠倒 → 失败
+		TranslationValidator.ValidationResult bad = TranslationValidator.validate(
+				map("a", "%s %d %1$s"),
+				"{\"a\":\"%d %s %1$s\"}");
+		assertFalse(bad.valid());
+	}
+
+	@Test
 	void formatCodeMismatchFails() {
 		TranslationValidator.ValidationResult r = TranslationValidator.validate(
 				map("a", "§aGreen §lBold"),

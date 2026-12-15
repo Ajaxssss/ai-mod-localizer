@@ -227,10 +227,16 @@ public final class TranslationManager implements AutoCloseable {
 						return Map.of();
 					}
 				} else if (attempt == attempts - 1) {
-					errors.add("翻译失败: " + result.error());
+					// 超时与普通失败（网络错误/非 2xx/解析失败）区分记录，超时单独分类
+					if (result.timedOut()) {
+						errors.add("超时（>" + config.timeoutSeconds() + "s）");
+					} else {
+						errors.add("翻译失败: " + result.error());
+					}
 					return Map.of();
 				}
 			} catch (TimeoutException e) {
+				// 防御性兜底：provider 正常时其自身超时已折叠进 result.timedOut()，此处仅在 provider future 永不完成时触发
 				future.cancel(true);
 				if (attempt == attempts - 1) {
 					errors.add("超时（>" + config.timeoutSeconds() + "s）");

@@ -95,7 +95,9 @@ class TranslationManagerTest {
 
 			assertEquals(2, result.failedKeys());
 			assertEquals(0, result.translatedKeys());
-			assertFalse(result.errors().isEmpty());
+			// 超时走「超时」分类分支，而非普通「翻译失败」
+			assertTrue(result.errors().stream().anyMatch(s -> s.contains("超时")), "errors=" + result.errors());
+			assertTrue(result.errors().stream().noneMatch(s -> s.contains("翻译失败")), "errors=" + result.errors());
 			manager.close();
 		}
 	}

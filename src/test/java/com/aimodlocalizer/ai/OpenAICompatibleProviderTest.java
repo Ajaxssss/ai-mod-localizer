@@ -80,6 +80,22 @@ class OpenAICompatibleProviderTest {
 	}
 
 	@Test
+	void slowServerIsClassifiedAsTimeout() throws Exception {
+		try (MockOpenAiServer server = new MockOpenAiServer((path, method, body, auth) -> {
+			Thread.sleep(3000);
+			return MockOpenAiServer.Response.ok(MockOpenAiServer.chatResponse("{\"a\":\"苹果\"}"));
+		})) {
+			OpenAICompatibleProvider provider = new OpenAICompatibleProvider(server.url(), "");
+			TranslateBatchRequest shortTimeout = new TranslateBatchRequest(
+					Map.of("a", "Apple"), "zh_cn", "test-model", 0.3, 1024, Duration.ofSeconds(1));
+			TranslateBatchResult result = provider.translateBatch(shortTimeout).get(10, TimeUnit.SECONDS);
+			assertFalse(result.success());
+			assertTrue(result.timedOut(), "应把超时与普通失败区分开");
+			assertTrue(result.error().contains("超时"));
+		}
+	}
+
+	@Test
 	void toStringRedactsApiKey() {
 		OpenAICompatibleProvider provider = new OpenAICompatibleProvider("https://api.openai.com/v1", "sk-secret");
 		assertFalse(provider.toString().contains("sk-secret"));

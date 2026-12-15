@@ -65,6 +65,10 @@ public final class OpenAICompatibleProvider implements AIProvider {
 	private TranslateBatchResult toResult(HttpResponse<String> response, Throwable error) {
 		if (error != null) {
 			Throwable cause = unwrap(error);
+			if (cause instanceof java.net.http.HttpTimeoutException) {
+				// 超时单独分类，使 TranslationManager 的超时分支可达且可区分于普通网络失败
+				return TranslateBatchResult.timeout("请求超时: " + describe(cause));
+			}
 			return TranslateBatchResult.failure("请求失败: " + describe(cause));
 		}
 		int status = response.statusCode();

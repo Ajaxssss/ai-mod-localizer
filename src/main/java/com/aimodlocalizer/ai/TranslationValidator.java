@@ -20,7 +20,9 @@ import java.util.regex.Pattern;
  *   <li>文本必须是合法 JSON 对象（可容忍 markdown 围栏 {@code ```json ... ```}），值必须全是字符串；</li>
  *   <li>key 集合与输入<b>完全一致</b>（无缺失、无多余）；</li>
  *   <li>每个 key 的占位符（{@code %s}/{@code %1$s}/{@code %d}/...）、格式码（{@code §x}）、换行符数量
- *       与原文一致（占位符/格式码按“多重集合”精确比对，换行按数量比对）。</li>
+ *       与原文一致：<b>无索引占位符</b>（{@code %s}/{@code %d}/{@code %f} 等）按出现<b>顺序</b>逐一比对；
+ *       <b>有索引占位符</b>（{@code %1$s}/{@code %2$d} 等）可重排、按多重集合比对；格式码按多重集合、
+ *       换行按数量比对。</li>
  * </ul>
  *
  * <p>校验是<b>全批成功/全批失败</b>语义：任何一个 key 不合规则整批 {@code valid=false}，由
@@ -30,6 +32,12 @@ public final class TranslationValidator {
 
 	/** 占位符：{@code %} + 可选 {@code 12$} + 转换字符（s/d/f/...）；{@code %%} 也视为占位符需保持。 */
 	private static final Pattern PLACEHOLDER = Pattern.compile("%(?:\\d+\\$)?[a-zA-Z%]");
+
+	/** 有索引占位符：{@code %N$X}（如 {@code %1$s}/{@code %2$d}），本身表达参数顺序，允许译文重排。 */
+	private static final Pattern INDEXED_PLACEHOLDER = Pattern.compile("%\\d+\\$[a-zA-Z]");
+
+	/** 无索引占位符：{@code %X}（如 {@code %s}/{@code %d}/{@code %f}），顺序敏感，必须与原文顺序一致。 */
+	private static final Pattern UNINDEXED_PLACEHOLDER = Pattern.compile("%[a-zA-Z]");
 
 	/** Minecraft 格式码：{@code §} + [0-9a-f]（颜色）/ k l m n o（样式）/ r（重置）/ x（hex 前缀）。 */
 	private static final Pattern FORMAT_CODE = Pattern.compile("§[0-9a-fklmnorx]", Pattern.CASE_INSENSITIVE);
@@ -91,8 +99,9 @@ public final class TranslationValidator {
 			if (translated == null) {
 				continue; // 缺失已在上一步记录
 			}
-			if (!multisetEquals(placeholders(source), placeholders(translated))) {
-				issues.add("占位符不一致: key=" + key + " 原文=" + placeholders(source) + " 译文=" + placeholders(translated));
+			if (!placeholdersConsistent(source, translated)) {
+				issues.add("占位符不一致（无索引占位符须顺序一致、有索引占位符可重排）: key=" + key
+						+ " 原文=" + placeholders(source) + " 译文=" + placeholders(translated));
 			}
 			if (!multisetEquals(formatCodes(source), formatCodes(translated))) {
 				issues.add("格式码不一致: key=" + key + " 原文=" + formatCodes(source) + " 译文=" + formatCodes(translated));
@@ -177,6 +186,46 @@ public final class TranslationValidator {
 			result.add(m.group());
 		}
 		return result;
+	}
+
+	/**
+	 * 占位符一致性：无索引占位符（{@code %s}/{@code %d}/...）按出现顺序逐一比对；
+	 * 有索引占位符（{@code %1$s}/...）按多重集合比对（允许译文重排）；{@code %%} 按数量比对。
+	 */
+	private static boolean placeholdersConsistent(String source, String translated) {
+		List<String> src = placeholders(source);
+		List<String> tgt = placeholders(translated);
+		List<String> srcIndexed = new ArrayList<>();
+		List<String> tgtIndexed = new ArrayList<>();
+		List<String> srcUnindexed = new ArrayList<>();
+		List<String> tgtUnindexed = new ArrayList<>();
+		int srcPercent = 0;
+		int tgtPercent = 0;
+		for (String token : src) {
+			classify(token, srcIndexed, srcUnindexed);
+			if ("%%".equals(token)) {
+				srcPercent++;
+			}
+		}
+		for (String token : tgt) {
+			classify(token, tgtIndexed, tgtUnindexed);
+			if ("%%".equals(token)) {
+				tgtPercent++;
+			}
+		}
+		boolean indexedOk = multisetEquals(srcIndexed, tgtIndexed);
+		boolean unindexedOk = srcUnindexed.equals(tgtUnindexed); // 顺序敏感
+		boolean percentOk = srcPercent == tgtPercent;
+		return indexedOk && unindexedOk && percentOk;
+	}
+
+	private static void classify(String token, List<String> indexed, List<String> unindexed) {
+		if (INDEXED_PLACEHOLDER.matcher(token).matches()) {
+			indexed.add(token);
+		} else if (UNINDEXED_PLACEHOLDER.matcher(token).matches()) {
+			unindexed.add(token);
+		}
+		// 其余（%%）不计入 indexed/unindexed，由调用方单独按数量比对
 	}
 
 	/** 提取格式码 token 列表（保持出现顺序）。 */
