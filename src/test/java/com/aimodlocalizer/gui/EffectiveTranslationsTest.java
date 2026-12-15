@@ -104,4 +104,15 @@ class EffectiveTranslationsTest {
 		assertEquals(List.of("a2"), eff.pendingKeys());
 		assertEquals(2.0 / 3.0, eff.coverage(), 1e-9);
 	}
+
+	@Test
+	void sharedNamespaceGlobalKeysPreventFalseStaleAcrossMods() {
+		ModInfo a = TestMods.mod("moda", "1.0", TestMods.ns("shared", TestMods.en("a1", "A1")));
+		ModInfo b = TestMods.mod("modb", "1.0", TestMods.ns("shared", TestMods.en("b1", "B1")));
+		LoadResult lr = loaded("shared", Map.of(), Map.of("b1", "B译"));
+		// 单 Mod 口径（旧行为）会把 b1 误判为 stale；全局口径（forScan）不会
+		assertEquals(List.of("b1"), EffectiveTranslations.forMod(a, lr, null, null).staleAiKeys());
+		assertTrue(EffectiveTranslations.forScan(TestMods.scan(a, b), lr, null).get("moda").staleAiKeys().isEmpty(),
+				"多 Mod 共用 namespace：b1 属于 modb 的英文键，不得对 moda 误报 stale");
+	}
 }

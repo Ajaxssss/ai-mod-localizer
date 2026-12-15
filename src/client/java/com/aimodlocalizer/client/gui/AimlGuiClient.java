@@ -18,31 +18,37 @@ import com.aimodlocalizer.gui.GuiState;
 import com.aimodlocalizer.gui.IgnoreStore;
 import com.aimodlocalizer.gui.IncrementalPlanner;
 import com.aimodlocalizer.gui.ModDiffs;
+import com.aimodlocalizer.gui.ModFilters;
 import com.aimodlocalizer.gui.ModStateStore;
+import com.aimodlocalizer.gui.ScanAnalysis;
 import com.aimodlocalizer.gui.TranslationCoordinator;
 import com.aimodlocalizer.pack.ResourcePackPublisher;
 import com.aimodlocalizer.pack.TranslationInputLoader;
+import com.aimodlocalizer.scanner.model.LanguageEntry;
 import com.aimodlocalizer.scanner.model.ModInfo;
 import com.aimodlocalizer.scanner.model.NamespaceInfo;
 import com.aimodlocalizer.scanner.model.ScanResult;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
-import net.minecraft.client.gui.screens.TitleScreen;
 import com.mojang.brigadier.CommandDispatcher;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
 
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -50,24 +56,20 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 /**
- * Phase 4 GUI 入口（client entrypoint）：注册客户端命令 {@code /aiml}，并持有各单例
- * （{@link GuiState} / {@link IgnoreStore} / {@link AiSettingsStore} / {@link CredentialStore} / {@link TranslationManager} /
- * {@link TranslationCoordinator}）。
+ * Phase 4/5 GUI 入口（client entrypoint）：注册客户端命令 {@code /aiml}，并持有各单例
+ * （{@link GuiState} / {@link IgnoreStore} / {@link AiSettingsStore} / {@link CredentialStore} / {@link ModStateStore} /
+ * {@link TranslationManager} / {@link TranslationCoordinator} / {@link AutomationOrchestrator}）。
  *
- * <p><b>不再实现 {@code ModMenuApi}</b>：ModMenu 是仅开发期 runtimeOnly 的可选依赖，若本类直接 implements ModMenuApi，
- * 在未安装 ModMenu 的整合包里加载 client entrypoint 时就可能抛 {@code NoClassDefFoundError}。ModMenu 入口已拆到独立类
- * {@link AimlModMenuEntry}（只有 fabric.mod.json 的 {@code modmenu} entrypoint 指向它，无 ModMenu 时不会被加载）。</p>
- *
- * <h2>任务执行模型（R2/R3 返工后）</h2>
+ * <h2>Phase 5d 线程模型（Y4：渲染线程零哈希/零读盘）</h2>
  * <ul>
- *   <li>所有翻译提交统一进入 {@link TranslationCoordinator} 的<b>顺序队列</b>（后台 daemon 线程 {@code aiml-translation-queue}）；</li>
- *   <li>单 Mod 多 namespace：按 {@code NamespaceInfo.namespace()} 逐个请求（不再拿 modId 当 namespace），
- *       每个 namespace 完成后把 {@code TranslateResult.translations()} 合并写入
- *       {@code <configDir>/ai_mod_localizer/translations/<namespace>/zh_cn.ai.json}，再调用
- *       {@link ResourcePackPublisher#publishAndActivate()} 发布/启用/重载资源包；</li>
- *   <li>多 Mod：队列按序逐个执行，{@link GuiState} 展示当前 Mod 的聚合进度（总条目 = 所有 namespace 条目之和）；
- *       取消会取消当前 manager 并停止队列，后续 namespace/Mod 不再提交；</li>
- *   <li>界面所有后台完成后的 UI 动作都用 {@code mc.execute(...)} 包裹，绝不在渲染线程等待网络。</li>
+ *   <li>扫描在后台 {@code aiml-scan-worker}；扫描完成后在后台线程（{@code aiml-gui-worker}）统一计算
+ *       {@link ScanAnalysis}（读 translations/、SHA-256、diff、有效翻译、增量待译计数）并执行
+ *       {@link AutomationOrchestrator#evaluate(ScanAnalysis, AutomationMode, boolean, boolean, boolean, long)}（含清理与状态归档），
+ *       随后 {@code mc.execute(...)} 只把结果（缓存快照、通知横幅、询问屏/提交队列）应用到 UI；</li>
+ *   <li>UI（ModManagement/ModDetail 等）只读 {@link #currentAnalysis()} 缓存，不再读文件/算哈希；提交翻译的待译数检查也用缓存；</li>
+ *   <li>R1：ASK 模式若扫描完成时当前屏不可弹询问（非标题/空屏/Mod 管理页）或加载覆盖层未消失，则挂起 {@link PendingPrompt}
+ *       （不占用决策去重），{@code ClientTick} 里一旦进入标题界面/空屏/打开 Mod 管理页就自动补弹并 markPromptDelivered；</li>
+ *   <li>Y5：翻译队列运行期间到达的扫描结果延后评估（{@link #deferredScan}），队列空闲后的 tick 再在后台计算评估。</li>
  * </ul>
  */
 public class AimlGuiClient implements ClientModInitializer {
@@ -84,6 +86,8 @@ public class AimlGuiClient implements ClientModInitializer {
 	private static volatile ModStateStore modStateStore;
 	private static volatile AutomationOrchestrator orchestrator;
 	private static volatile ScanResult scanResult;
+	/** Y4：最近一次后台计算的扫描分析缓存（diff/有效翻译/待译计数/全局 ns 键），UI 只读。 */
+	private static volatile ScanAnalysis lastAnalysis;
 	private static volatile TranslationManager translationManager;
 	private static volatile AIConfig lastConfig;
 	private static volatile TranslationCoordinator coordinator;
@@ -93,10 +97,18 @@ public class AimlGuiClient implements ClientModInitializer {
 	private static volatile CommandDispatcher<FabricClientCommandSource> clientCommands;
 	private static final ManagerTranslator TRANSLATOR = new ManagerTranslator();
 
-	/**
-	 * 必须为 {@code public} 无参构造：Fabric Loader 的默认 entrypoint 适配器（{@code DefaultLanguageAdapter}）
-	 * 会通过反射调用它来实例化 {@code client} entrypoint；若为 private 会抛 {@code IllegalAccessException} 导致启动崩溃。
-	 */
+	/** R1：待补弹的询问（决策指纹 + 候选差异快照）；不占用编排器 seenDecisionIds，真正弹屏时再登记。 */
+	private record PendingPrompt(String decisionId, List<ModDiffs.ModDiff> diffs) {
+	}
+
+	private static volatile PendingPrompt pendingPrompt;
+	/** Y5：翻译队列运行期间到达的扫描结果，延后到队列空闲时再后台评估。 */
+	private static volatile ScanResult deferredScan;
+	/** 手动重扫期间的忙碌文案（如「正在重新检查…」）与 UI 完成回调（Y6）。 */
+	private static volatile String rescanBusyMessage = "正在扫描 Mod…";
+	private static volatile Runnable afterRescanUiAction;
+
+	/** 必须为 {@code public} 无参构造（Fabric Loader 反射实例化 entrypoint）。 */
 	public AimlGuiClient() {
 	}
 
@@ -116,26 +128,34 @@ public class AimlGuiClient implements ClientModInitializer {
 		});
 		// Fabric API 在客户端命令树建立时（进入世界/连接服务器）回调；回调里统一走 registerCommands。
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) -> registerCommands(dispatcher));
-		// Phase 5：CLIENT_STARTED 后（扫描已在后台线程跑）自动检测新 Mod / 有更新的旧 Mod 并按自动化模式分流
+		// Phase 5：CLIENT_STARTED 后等待后台扫描完成，再在后台线程计算分析 + 评估，最后只在主线程应用 UI 结果
 		try {
 			ClientLifecycleEvents.CLIENT_STARTED.register(mc -> {
-				AiModLocalizerClient.getScanFuture().whenComplete((result, error) -> {
+				AiModLocalizerClient.getScanFuture().whenCompleteAsync((result, error) -> {
 					if (error != null || result == null) {
 						AiModLocalizer.LOGGER.warn("[AI Mod Localizer] startup scan unavailable for automation: {}",
 								error == null ? "null result" : error.getClass().getSimpleName());
 						return;
 					}
-					scanResult = result;
-					try {
-						mc.execute(() -> runAutomation(mc, result));
-					} catch (Throwable t) {
-						AiModLocalizer.LOGGER.warn("[AI Mod Localizer] automation scheduling failed: {}", t.getClass().getSimpleName());
+					if (coordinator().isActive()) {
+						deferredScan = result; // Y5：翻译中先不评估/清理
+						AiModLocalizer.LOGGER.info("[AI Mod Localizer] automation | scan arrived while translation queue is active; deferred");
+						return;
 					}
-				});
+					ScanAnalysis analysis = computeAnalysisSafe(result);
+					AutomationOrchestrator.Decision d = evaluateSafe(analysis);
+					try {
+						mc.execute(() -> applyScanOutcome(mc, result, analysis, d));
+					} catch (Throwable t) {
+						AiModLocalizer.LOGGER.warn("[AI Mod Localizer] automation UI apply failed: {}", t.getClass().getSimpleName());
+					}
+				}, worker());
 			});
 		} catch (Throwable t) {
 			AiModLocalizer.LOGGER.error("[AI Mod Localizer] failed to register automation lifecycle hook", t);
 		}
+		// 通用 tick：补弹挂起的询问屏（R1）、处理延后的扫描评估（Y5）
+		ClientTickEvents.END_CLIENT_TICK.register(AimlGuiClient::onClientTick);
 		registerSmokeIfRequested();
 	}
 
@@ -144,105 +164,221 @@ public class AimlGuiClient implements ClientModInitializer {
 		return FabricLoader.getInstance().getConfigDir().resolve("ai_mod_localizer").resolve("translations");
 	}
 
-	/** 评估当前扫描并按自动化模式分流（启动自动检测与手动「重新扫描」共用同一入口）。 */
-	public static void runAutomation(Minecraft mc, ScanResult scan) {
-		if (mc == null || scan == null) {
-			return;
-		}
+	// ------------------------------------------------------------------
+	// 后台计算 / UI 应用（Y4）
+	// ------------------------------------------------------------------
+
+	/** 在后台线程调用：计算扫描分析（heavy：读输入文件 + SHA-256）；异常回退到仅扫描数据不崩。 */
+	static ScanAnalysis computeAnalysisSafe(ScanResult scan) {
 		initialize();
-		AutomationOrchestrator orch = orchestrator();
-		TranslationInputLoader.LoadResult loaded = new TranslationInputLoader().load(translationsDir());
+		try {
+			ScanAnalysis analysis = ScanAnalysis.compute(scan, translationsDir(), modStateStore);
+			AiModLocalizer.LOGGER.info("[AI Mod Localizer] scan analysis | thread={} mods={} (background, off render thread)",
+					Thread.currentThread().getName(), analysis.all().size());
+			return analysis;
+		} catch (Throwable t) {
+			AiModLocalizer.LOGGER.warn("[AI Mod Localizer] scan analysis failed (fallback to scan-only): {}", t.getClass().getSimpleName());
+			try {
+				return ScanAnalysis.computeWith(scan, null, modStateStore, Map.of());
+			} catch (Throwable ignored) {
+				return ScanAnalysis.empty();
+			}
+		}
+	}
+
+	/** 在后台线程调用：按当前自动化配置评估（清理/状态归档也在后台完成；canPromptNow 恒为 false，询问由 UI tick 补弹）。 */
+	static AutomationOrchestrator.Decision evaluateSafe(ScanAnalysis analysis) {
+		initialize();
 		AutomationMode mode = settingsStore.get().automationMode();
 		boolean hasKey = !apiKey().isEmpty();
 		boolean queueActive = coordinator().isActive();
-		Screen current = mc.gui.screen();
-		boolean canPrompt = current == null || current instanceof TitleScreen || current instanceof ModManagementScreen;
-		AutomationOrchestrator.Decision d = orch.evaluate(scan, loaded, mode, hasKey, queueActive, canPrompt,
-				System.currentTimeMillis());
+		return orchestrator().evaluate(analysis, mode, hasKey, queueActive, false, System.currentTimeMillis());
+	}
+
+	/** 仅在客户端主线程调用：把后台评估结果应用到缓存/通知/询问屏/自动翻译队列。 */
+	private static void applyScanOutcome(Minecraft mc, ScanResult scan, ScanAnalysis analysis,
+			AutomationOrchestrator.Decision d) {
+		scanResult = scan;
+		lastAnalysis = analysis;
+		GUI_STATE.setScanning(false);
+		if (GUI_STATE.message().equals(rescanBusyMessage)) {
+			GUI_STATE.clearMessage();
+		}
 		for (String n : d.notices()) {
 			AiModLocalizer.LOGGER.info("[AI Mod Localizer] automation | {}", n);
 		}
 		if (d.seededDone() > 0) {
 			AiModLocalizer.LOGGER.info("[AI Mod Localizer] automation | seeded {} already-translated new mod(s) as done", d.seededDone());
 		}
-		if (d.prompt() && !d.promptMods().isEmpty()) {
-			GUI_STATE.clearNotice();
-			mc.gui.setScreen(new NewModPromptScreen(current, d.promptMods(), 0));
-			AiModLocalizer.LOGGER.info("[AI Mod Localizer] automation | prompt shown for {} mod(s) (mode=ASK)", d.promptMods().size());
-			return;
-		}
+		AiModLocalizer.LOGGER.info("[AI Mod Localizer] automation | mode={} new={} updated={} versionOnly={} silentCleaned={} candidates={} auto={} notify={}",
+				d.mode(), d.newMods().size(), d.updatedMods().size(), d.versionOnlyMods().size(), d.silentCleaned().size(),
+				d.candidates().size(), d.autoTranslate(), d.notifyOnly());
+
 		if (d.autoTranslate() && !d.autoTranslateMods().isEmpty()) {
 			GUI_STATE.clearNotice();
 			boolean started = submitTranslations(d.autoTranslateMods(), false);
 			if (!started) {
 				GUI_STATE.setNotice("自动翻译未能启动: " + GUI_STATE.message());
 			}
-			AiModLocalizer.LOGGER.info("[AI Mod Localizer] automation | auto-translate started={} mods={}", started, d.autoTranslateMods().size());
-			return;
-		}
-		if (d.notifyOnly() && !d.noticeMessage().isEmpty()) {
+			AiModLocalizer.LOGGER.info("[AI Mod Localizer] automation | auto-translate started={} mods={}",
+					started, d.autoTranslateMods().size());
+		} else if (d.prompt() && !d.promptMods().isEmpty()) {
+			orchestrator().markPromptDelivered(d.id());
+			GUI_STATE.clearNotice();
+			mc.gui.setScreen(new NewModPromptScreen(mc.gui.screen(), d.promptMods()));
+			AiModLocalizer.LOGGER.info("[AI Mod Localizer] automation | prompt shown for {} mod(s)", d.promptMods().size());
+		} else if (d.notifyOnly() && d.mode() == AutomationMode.ASK && !d.candidates().isEmpty()) {
+			// R1：先挂起，由 tick 在标题/空屏/Mod 管理页且无加载覆盖层/无队列时补弹；当前先显示通知横幅
+			pendingPrompt = new PendingPrompt(d.id(), d.candidates());
 			GUI_STATE.setNotice(d.noticeMessage());
+			tryDeliverPendingPrompt(mc);
 		} else if (!d.notices().isEmpty()) {
-			String joined = String.join("；", d.notices());
-			GUI_STATE.setNotice(ModListEntry.trimWithEllipsis(mc.font, joined, Math.max(120, mc.getWindow().getGuiScaledWidth() - 24)));
-		}
-	}
-
-	/** 手动「重新扫描」：后台线程重扫，完成回到主线程后刷新缓存并跑同一套自动化评估。 */
-	public static void rescanAndRunAutomation() {
-		initialize();
-		if (AiModLocalizerClient.isScanning()) {
-			GUI_STATE.setMessage("正在扫描 Mod…");
-			return;
-		}
-		GUI_STATE.setScanning(true);
-		GUI_STATE.setMessage("正在扫描 Mod…");
-		AiModLocalizerClient.rescanAsync().whenComplete((result, error) -> {
-			Minecraft mc = Minecraft.getInstance();
-			if (mc == null) {
-				GUI_STATE.setScanning(false);
-				return;
+			if (d.notifyOnly() && !d.noticeMessage().isEmpty()) {
+				GUI_STATE.setNotice(d.noticeMessage());
+			} else {
+				GUI_STATE.setNotice(ModListEntry.trimWithEllipsis(mc.font, String.join("；", d.notices()),
+						Math.max(120, mc.getWindow().getGuiScaledWidth() - 24)));
 			}
-			mc.execute(() -> {
-				GUI_STATE.setScanning(false);
-				if (error != null) {
-					GUI_STATE.setError("扫描失败: " + (error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage()));
-					return;
-				}
-				if (result == null) {
-					GUI_STATE.setError("扫描失败: 无结果");
-					return;
-				}
-				scanResult = result;
-				runAutomation(mc, result);
-				if (GUI_STATE.message().equals("正在扫描 Mod…")) {
-					GUI_STATE.clearMessage();
-				}
-			});
-		});
+		} else if (d.candidates().isEmpty() && pendingPrompt == null) {
+			GUI_STATE.clearNotice();
+		}
+
+		if (mc.gui.screen() instanceof ModManagementScreen s) {
+			s.refreshFromClient();
+		}
+		Runnable cb = afterRescanUiAction;
+		afterRescanUiAction = null;
+		if (cb != null) {
+			try {
+				cb.run();
+			} catch (Throwable t) {
+				AiModLocalizer.LOGGER.warn("[AI Mod Localizer] after-rescan UI callback failed: {}", t.getClass().getSimpleName());
+			}
+		}
 	}
 
 	/**
-	 * 注册 {@code /aiml} 客户端命令：打开 {@link ModManagementScreen}。
-	 * 正常由 {@link ClientCommandRegistrationCallback} 回调触发；开发冒烟也用同一方法注册到临时分发器以验证命令本身。
+	 * R1：若存在挂起的 ASK 询问且当前处于可弹屏状态（标题界面 / 空屏 / Mod 管理页，且加载覆盖层已消失、无翻译队列在跑），
+	 * 立即弹出询问屏并登记决策已交付。
 	 */
-	static void registerCommands(CommandDispatcher<FabricClientCommandSource> dispatcher) {
-		clientCommands = dispatcher;
-		dispatcher.register(ClientCommands.literal("aiml").executes(c -> {
-			Minecraft mc = c.getSource().getClient();
-			mc.gui.setScreen(new ModManagementScreen(null));
-			return 1;
-		}));
+	private static void tryDeliverPendingPrompt(Minecraft mc) {
+		PendingPrompt p = pendingPrompt;
+		if (p == null || mc == null || coordinator().isActive() || mc.gui.overlay() != null) {
+			return;
+		}
+		Screen cur = mc.gui.screen();
+		boolean deliverable = cur == null || cur instanceof TitleScreen || cur instanceof ModManagementScreen;
+		if (!deliverable) {
+			return;
+		}
+		pendingPrompt = null;
+		orchestrator().markPromptDelivered(p.decisionId());
+		GUI_STATE.clearNotice();
+		GUI_STATE.clearMessage();
+		mc.gui.setScreen(new NewModPromptScreen(cur, p.diffs()));
+		AiModLocalizer.LOGGER.info("[AI Mod Localizer] automation | pending prompt delivered at {} (mods={})",
+				cur == null ? "null-screen" : cur.getClass().getSimpleName(), p.diffs().size());
+	}
+
+	/** 通用客户端 tick：补弹挂起询问（R1）与延后扫描评估（Y5）。 */
+	private static void onClientTick(Minecraft mc) {
+		if (mc == null) {
+			return;
+		}
+		ScanResult def = deferredScan;
+		if (def != null && !coordinator().isActive()) {
+			deferredScan = null;
+			runOffThread(() -> {
+				ScanAnalysis analysis = computeAnalysisSafe(def);
+				AutomationOrchestrator.Decision d = evaluateSafe(analysis);
+				Minecraft m = Minecraft.getInstance();
+				if (m != null) {
+					try {
+						m.execute(() -> applyScanOutcome(m, def, analysis, d));
+					} catch (Throwable t) {
+						AiModLocalizer.LOGGER.warn("[AI Mod Localizer] deferred scan apply failed: {}", t.getClass().getSimpleName());
+					}
+				}
+			});
+			return;
+		}
+		tryDeliverPendingPrompt(mc);
+	}
+
+	/** 兼容入口（旧调用）：在当前扫描结果上重新执行评估（兼容用；主路径已改为扫描完成后自动评估）。 */
+	public static void runAutomation(Minecraft mc, ScanResult scan) {
+		if (mc == null || scan == null) {
+			return;
+		}
+		runOffThread(() -> {
+			ScanAnalysis analysis = computeAnalysisSafe(scan);
+			AutomationOrchestrator.Decision d = evaluateSafe(analysis);
+			mc.execute(() -> applyScanOutcome(mc, scan, analysis, d));
+		});
+	}
+
+	/** 手动「重新扫描」：后台线程重扫，完成后后台计算/评估，主线程应用并刷新当前屏。 */
+	public static void rescanAndRunAutomation() {
+		rescanAndRunAutomation("正在扫描 Mod…", null);
+	}
+
+	/**
+	 * 手动重扫（Y6）：可指定忙碌文案（如「正在重新检查…」）与 UI 完成回调（回调用最新缓存重建详情页/列表并设置完成提示）。
+	 */
+	public static void rescanAndRunAutomation(String busyMessage, Runnable onDoneUi) {
+		initialize();
+		String busy = busyMessage == null || busyMessage.isBlank() ? "正在扫描 Mod…" : busyMessage;
+		if (AiModLocalizerClient.isScanning()) {
+			GUI_STATE.setMessage(busy);
+			return;
+		}
+		rescanBusyMessage = busy;
+		afterRescanUiAction = onDoneUi;
+		GUI_STATE.setScanning(true);
+		GUI_STATE.clearNotice();
+		GUI_STATE.setMessage(busy);
+		AiModLocalizerClient.rescanAsync().whenCompleteAsync((result, error) -> {
+			Minecraft mc = Minecraft.getInstance();
+			if (error != null || result == null) {
+				String err = error == null ? "无结果"
+						: (error.getCause() != null && error.getCause().getMessage() != null
+						? error.getCause().getMessage() : String.valueOf(error.getMessage()));
+				if (mc != null) {
+					mc.execute(() -> {
+						GUI_STATE.setScanning(false);
+						GUI_STATE.setError("扫描失败: " + err);
+						Runnable cb = afterRescanUiAction;
+						afterRescanUiAction = null;
+						if (cb != null) {
+							cb.run();
+						}
+					});
+				}
+				return;
+			}
+			if (coordinator().isActive()) {
+				// Y5：翻译队列运行中（每批在写 zh_cn.ai.json）→ 不并发清理，延后到队列结束后评估
+				if (mc != null) {
+					mc.execute(() -> {
+						GUI_STATE.setScanning(false);
+						GUI_STATE.setMessage("翻译任务进行中，扫描结果将在任务结束后评估…");
+						deferredScan = result;
+					});
+				}
+				return;
+			}
+			ScanAnalysis analysis = computeAnalysisSafe(result);
+			AutomationOrchestrator.Decision d = evaluateSafe(analysis);
+			if (mc != null) {
+				mc.execute(() -> applyScanOutcome(mc, result, analysis, d));
+			}
+		}, worker());
 	}
 
 	// ------------------------------------------------------------------
 	// 开发期冒烟支架（仅 AIML_GUI_SMOKE=1 生效）
 	// ------------------------------------------------------------------
 
-	/**
-	 * 开发期冒烟支架：仅当环境变量 {@code AIML_GUI_SMOKE=1} 时注册，等待启动加载覆盖层消失后自动依次打开各 Screen 并截图，
-	 * 首个界面通过真实执行 {@code /aiml} 打开，最后 {@code mc.stop()} 退出；正常游玩完全不生效。
-	 */
 	private static void registerSmokeIfRequested() {
 		if (!"1".equals(System.getenv("AIML_GUI_SMOKE"))) {
 			return;
@@ -251,15 +387,23 @@ public class AimlGuiClient implements ClientModInitializer {
 		AtomicInteger tick = new AtomicInteger();
 		AtomicInteger waitTicks = new AtomicInteger();
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
-			// 等待启动加载覆盖层（Mojang 标志）消失再开始，否则截图会被覆盖层遮挡；最多等 30s 兜底强行开始。
 			boolean loading = mc.gui.overlay() != null || mc.gui.screen() == null;
 			if (loading && waitTicks.incrementAndGet() < 600) {
 				return;
 			}
 			int t = tick.incrementAndGet();
 			switch (t) {
+				case 2 -> {
+					// R1 验收：干净状态下启动后，后台扫描完成 → 标题界面应自动补弹询问屏；这里先截一张自动弹屏证据
+					if (mc.gui.screen() instanceof NewModPromptScreen) {
+						Screenshot.grab(mc, false);
+						AiModLocalizer.LOGGER.info("[smoke] screenshot 0: auto NewModPromptScreen at title (R1)");
+					} else {
+						AiModLocalizer.LOGGER.info("[smoke] no auto prompt at title yet (screen={}, pending still waiting?)",
+								mc.gui.screen() == null ? "null" : mc.gui.screen().getClass().getSimpleName());
+					}
+				}
 				case 20 -> {
-					// 通过真实客户端命令分发器执行 /aiml，验证命令注册 + 打开主界面整条链路
 					boolean ok = runAimlCommand(mc);
 					if (!ok || !(mc.gui.screen() instanceof ModManagementScreen)) {
 						AiModLocalizer.LOGGER.warn("[smoke] /aiml did not open ModManagementScreen (ok={}, screen={}), falling back to direct open",
@@ -293,7 +437,7 @@ public class AimlGuiClient implements ClientModInitializer {
 					if (sr != null && !sr.mods().isEmpty()) {
 						ModInfo chosen = sr.mods().get(0);
 						for (ModInfo candidate : sr.mods()) {
-							if (candidate.englishKeyCount() > 0) {
+							if (candidate.englishKeyCount() > 0 && !ModFilters.isBuiltin(candidate)) {
 								chosen = candidate;
 								break;
 							}
@@ -312,17 +456,30 @@ public class AimlGuiClient implements ClientModInitializer {
 					ScanResult sr = scanResult();
 					List<ModDiffs.ModDiff> diffList = new ArrayList<>();
 					if (sr != null && !sr.mods().isEmpty()) {
-						ModInfo picked = sr.mods().get(0);
+						ModInfo picked = null;
 						for (ModInfo m : sr.mods()) {
+							if (ModFilters.isBuiltin(m)) {
+								continue;
+							}
 							ModDiffs.ModDiff d = modDiffOf(m);
 							if (d.state() == ModDiffs.State.NEW || d.state() == ModDiffs.State.UPDATED) {
 								picked = m;
 								break;
 							}
 						}
-						diffList.add(modDiffOf(picked));
+						if (picked == null) {
+							for (ModInfo m : sr.mods()) {
+								if (!ModFilters.isBuiltin(m)) {
+									picked = m;
+									break;
+								}
+							}
+						}
+						if (picked != null) {
+							diffList.add(modDiffOf(picked));
+						}
 					}
-					mc.gui.setScreen(new NewModPromptScreen(new ModManagementScreen(null), diffList, 0));
+					mc.gui.setScreen(new NewModPromptScreen(new ModManagementScreen(null), diffList));
 					AiModLocalizer.LOGGER.info("[smoke] opened NewModPromptScreen");
 				}
 				case 112 -> {
@@ -347,15 +504,9 @@ public class AimlGuiClient implements ClientModInitializer {
 		});
 	}
 
-	/**
-	 * 开发冒烟辅助：用动态代理构造一个最小 {@link FabricClientCommandSource}（仅 {@code getClient} 有实际值），
-	 * 在已捕获（或新建并现场注册）的客户端命令分发器上真实执行 {@code /aiml}。执行过程只读取 source.getClient()，故代理足够。
-	 */
 	private static boolean runAimlCommand(Minecraft mc) {
 		CommandDispatcher<FabricClientCommandSource> dispatcher = clientCommands;
 		if (dispatcher == null) {
-			// 标题界面尚未进入世界，Fabric 的 ClientCommandRegistrationCallback 还没回调（进世界才建立命令树）；
-			// 这里用同一 registerCommands 注册到临时分发器，验证 /aiml 命令注册与执行逻辑本身。
 			AiModLocalizer.LOGGER.info("[smoke] client command callback not fired yet (no world); verifying /aiml via fresh dispatcher");
 			dispatcher = new CommandDispatcher<>();
 			registerCommands(dispatcher);
@@ -417,21 +568,34 @@ public class AimlGuiClient implements ClientModInitializer {
 		}
 	}
 
+	/**
+	 * 注册 {@code /aiml} 客户端命令：打开 {@link ModManagementScreen}。
+	 * 正常由 {@link ClientCommandRegistrationCallback} 回调触发；开发冒烟也用同一方法注册到临时分发器以验证命令本身。
+	 */
+	static void registerCommands(CommandDispatcher<FabricClientCommandSource> dispatcher) {
+		clientCommands = dispatcher;
+		dispatcher.register(ClientCommands.literal("aiml").executes(c -> {
+			Minecraft mc = c.getSource().getClient();
+			mc.gui.setScreen(new ModManagementScreen(null));
+			// R1：打开 Mod 管理页后若存在挂起询问，下一个 tick 由 tryDeliverPendingPrompt 补弹（此处仅尝试立即补弹）
+			tryDeliverPendingPrompt(mc);
+			return 1;
+		}));
+	}
+
 	// ------------------------------------------------------------------
-	// 单例访问
+	// 单例访问 / 缓存读取
 	// ------------------------------------------------------------------
 
 	public static GuiState guiState() {
 		return GUI_STATE;
 	}
 
-	/** P7：凭据存储（Windows 上为 DPAPI 加密落盘的 {@link FileCredentialStore}，否则降级内存实现）。 */
 	public static CredentialStore credentialStore() {
 		initialize();
 		return credentialStore;
 	}
 
-	/** 当前已保存的 API key（不存在返回空串）。 */
 	public static String apiKey() {
 		return credentialStore().get(CRED_SERVICE, CRED_ACCOUNT).orElse("");
 	}
@@ -456,13 +620,11 @@ public class AimlGuiClient implements ClientModInitializer {
 		return settingsStore;
 	}
 
-	/** M2：Mod 状态档案（本机持久化）。 */
 	public static ModStateStore modStateStore() {
 		initialize();
 		return modStateStore;
 	}
 
-	/** Phase 5 自动化编排器（P1 本次跳过集合 / 决策去重 / 删除键清理钩子）。 */
 	public static AutomationOrchestrator orchestrator() {
 		initialize();
 		AutomationOrchestrator o = orchestrator;
@@ -470,7 +632,20 @@ public class AimlGuiClient implements ClientModInitializer {
 			synchronized (AimlGuiClient.class) {
 				if (orchestrator == null) {
 					orchestrator = new AutomationOrchestrator(ignoreStore, modStateStore,
-							AimlGuiClient::cleanupRemovedKeys, ResourcePackPublisher::publishAndActivate);
+							new AutomationOrchestrator.RemovedKeyCleaner() {
+								@Override
+								public int cleanupRemovedKeys(ModInfo mod, EffectiveTranslations.ModEffective eff) {
+									ScanAnalysis a = lastAnalysis;
+									Map<String, Set<String>> g = a != null ? a.globalEnKeys() : Map.of();
+									return AimlGuiClient.cleanupRemovedKeys(mod, eff, g);
+								}
+
+								@Override
+								public int cleanupRemovedKeys(ModInfo mod, EffectiveTranslations.ModEffective eff,
+										Map<String, Set<String>> globalEnKeys) {
+									return AimlGuiClient.cleanupRemovedKeys(mod, eff, globalEnKeys);
+								}
+							}, ResourcePackPublisher::publishAndActivate);
 				}
 				o = orchestrator;
 			}
@@ -478,37 +653,36 @@ public class AimlGuiClient implements ClientModInitializer {
 		return o;
 	}
 
-	/**
-	 * 删除键清理（P5）：对 Mod 当前与基线中的全部 namespace，把 {@code zh_cn.ai.json} 中不在当前英文键全集里的机译删掉
-	 * （{@code retainKeys} 只保留交集、不新增不覆盖）；人工 {@code zh_cn.json} 绝不改动。返回移除的机译键数。
-	 */
-	static int cleanupRemovedKeys(ModInfo mod, EffectiveTranslations.ModEffective effective) {
-		if (mod == null) {
+	/** Y2/Y1：全局英文键并集口径的删除键清理（跳过内置 Mod / minecraft 等受保护命名空间；不动人工 zh_cn.json）。 */
+	static int cleanupRemovedKeys(ModInfo mod, EffectiveTranslations.ModEffective effective,
+			Map<String, Set<String>> globalEnKeysByNs) {
+		if (mod == null || ModFilters.isBuiltin(mod)) {
 			return 0;
 		}
-		java.util.Map<String, java.util.Set<String>> validByNs = new java.util.TreeMap<>();
+		TreeSet<String> allNs = new TreeSet<>();
 		if (mod.namespaces() != null) {
 			for (NamespaceInfo ns : mod.namespaces()) {
-				if (ns == null || ns.namespace() == null) {
-					continue;
+				if (ns != null && ns.namespace() != null && !ModFilters.isProtectedNamespace(ns.namespace())) {
+					allNs.add(ns.namespace());
 				}
-				java.util.Set<String> keys = new java.util.TreeSet<>();
-				for (com.aimodlocalizer.scanner.model.LanguageEntry e : ns.entries()) {
-					keys.add(e.key());
-				}
-				validByNs.put(ns.namespace(), keys);
 			}
 		}
-		ModStateStore.ModRecord baseline = modStateStore.get(mod.id()).orElse(null);
-		java.util.Set<String> allNs = new java.util.TreeSet<>(validByNs.keySet());
+		ModStateStore guarantee = modStateStore();
+		ModStateStore.ModRecord baseline = guarantee.get(mod.id()).orElse(null);
 		if (baseline != null) {
-			allNs.addAll(baseline.namespaces().keySet());
+			for (String ns : baseline.namespaces().keySet()) {
+				if (!ModFilters.isProtectedNamespace(ns)) {
+					allNs.add(ns);
+				}
+			}
 		}
 		AiTranslationStore store = new AiTranslationStore(translationsDir());
 		int removed = 0;
 		for (String ns : allNs) {
+			Set<String> valid = globalEnKeysByNs == null ? Set.of()
+					: globalEnKeysByNs.getOrDefault(ns, Set.of());
 			try {
-				removed += store.retainKeys(ns, validByNs.getOrDefault(ns, java.util.Set.of())).size();
+				removed += store.retainKeys(ns, valid).size();
 			} catch (java.io.IOException e) {
 				AiModLocalizer.LOGGER.warn("[AI Mod Localizer] retainKeys failed for {}/{}: {}", mod.id(), ns, e.getClass().getSimpleName());
 			}
@@ -516,34 +690,62 @@ public class AimlGuiClient implements ClientModInitializer {
 		return removed;
 	}
 
-	/** Phase 5 增量规划：有效翻译（人工/jar/generated）+ 基线 modified 键 + force 语义；见 {@link IncrementalPlanner}。 */
+	/** 读取某 Mod 各 namespace 的机译元数据（key→英文 sourceHash），供增量规划判断 modified 键是否已对应当前英文（Y3）。 */
+	static Map<String, Map<String, String>> metaHashesFor(ModInfo mod) {
+		Map<String, Map<String, String>> out = new java.util.TreeMap<>();
+		if (mod == null || mod.namespaces() == null) {
+			return out;
+		}
+		AiTranslationStore store = new AiTranslationStore(translationsDir());
+		for (NamespaceInfo ns : mod.namespaces()) {
+			if (ns != null && ns.namespace() != null && !out.containsKey(ns.namespace())) {
+				out.put(ns.namespace(), store.readSourceHashes(ns.namespace()));
+			}
+		}
+		return out;
+	}
+
+	/** Phase 5：队列规划（在 aiml-translation-queue 后台线程执行）：有效翻译 + 基线 modified + 元数据 sidecar + force。 */
 	static List<TranslationCoordinator.NamespaceJob> planJobs(ModInfo mod, boolean force) {
-		if (mod == null) {
+		if (mod == null || ModFilters.isBuiltin(mod)) {
 			return List.of();
 		}
 		initialize();
 		TranslationInputLoader.LoadResult loaded = new TranslationInputLoader().load(translationsDir());
 		ModStateStore.ModRecord baseline = modStateStore.get(mod.id()).orElse(null);
-		EffectiveTranslations.ModEffective eff = EffectiveTranslations.forMod(mod, loaded, baseline);
-		java.util.Set<String> modified = new java.util.TreeSet<>();
-		for (java.util.Set<String> keys : ModDiffs.modifiedKeysByNamespace(mod, baseline).values()) {
+		ScanResult curScan = scanResult();
+		Map<String, Set<String>> global = curScan != null ? EffectiveTranslations.globalEnKeys(curScan)
+				: EffectiveTranslations.globalEnKeysOf(mod);
+		EffectiveTranslations.ModEffective eff = EffectiveTranslations.forMod(mod, loaded, baseline, global);
+		Set<String> modified = new TreeSet<>();
+		for (Set<String> keys : ModDiffs.modifiedKeysByNamespace(mod, baseline).values()) {
 			modified.addAll(keys);
 		}
-		return IncrementalPlanner.plan(mod, eff, modified, force);
+		return IncrementalPlanner.plan(mod, eff, modified, force, metaHashesFor(mod));
 	}
 
-	/** 某 Mod 当前（相对状态基线）的差异（GUI 列表/详情用；不修改状态）。 */
+	/** 后台预计算的最近扫描分析（只读缓存）；尚未完成时为 {@code null}。 */
+	public static ScanAnalysis currentAnalysis() {
+		return lastAnalysis;
+	}
+
+	/** 某 Mod 的 diff（优先读后台分析缓存；无缓存时兜底现算）。 */
 	public static ModDiffs.ModDiff modDiffOf(ModInfo mod) {
+		ScanAnalysis a = lastAnalysis;
+		if (a != null) {
+			ModDiffs.ModDiff d = a.diff(mod);
+			if (d != null) {
+				return d;
+			}
+		}
 		initialize();
-		ModStateStore.ModRecord baseline = modStateStore.get(mod.id()).orElse(null);
-		return ModDiffs.diff(mod, baseline);
+		return ModDiffs.diff(mod, modStateStore.get(mod.id()).orElse(null));
 	}
 
-	/** 对当前扫描结果计算每个 Mod 的有效翻译（覆盖人工 zh_cn.json 与机译 ai.json）。 */
-	public static java.util.Map<String, EffectiveTranslations.ModEffective> effectiveMap(ScanResult scan) {
-		initialize();
-		TranslationInputLoader.LoadResult loaded = new TranslationInputLoader().load(translationsDir());
-		return EffectiveTranslations.forScan(scan, loaded, modStateStore);
+	/** 某 Mod 的有效翻译（优先读后台分析缓存；无缓存返回 null，由调用方兜底）。 */
+	public static EffectiveTranslations.ModEffective effectiveOf(ModInfo mod) {
+		ScanAnalysis a = lastAnalysis;
+		return a == null ? null : a.effective(mod);
 	}
 
 	/** 最近一次扫描结果；尚未扫描时为 {@code null}。 */
@@ -568,10 +770,6 @@ public class AimlGuiClient implements ClientModInitializer {
 	// 翻译任务：提交 / 暂停 / 继续 / 取消（全部经 TranslationCoordinator 队列）
 	// ------------------------------------------------------------------
 
-	/**
-	 * 按当前（最新）设置构建可复用的 TranslationManager。若设置已变更且旧 manager 仍在跑任务，
-	 * 先取消旧任务（其 future 以 cancelled 结束 → 协调器停止队列），避免出现「任务挂在旧 manager 上失联」。
-	 */
 	public static TranslationManager translationManager() {
 		initialize();
 		AiSettingsStore.Settings s = settingsStore.get();
@@ -596,21 +794,10 @@ public class AimlGuiClient implements ClientModInitializer {
 		return new TranslationManager(provider, cfg, TRANSLATION_CACHE);
 	}
 
-	/**
-	 * 提交单个 Mod 的翻译任务（进入顺序队列，后台执行）。
-	 *
-	 * @param force {@code true} 强制重译（非手工锁的已译键也重译；手工锁键始终保护）
-	 * @return {@code true} 已入队；{@code false} 没有可译条目或已有任务在运行（界面消息已说明原因）
-	 */
 	public static boolean submitTranslation(ModInfo mod, boolean force) {
 		return mod != null && submitTranslations(List.of(mod), force);
 	}
 
-	/**
-	 * 提交一批 Mod 的翻译任务：按列表顺序逐个执行（多 Mod 排队），同一时刻只允许一个队列。
-	 *
-	 * @return 是否成功启动队列
-	 */
 	public static boolean submitTranslations(List<ModInfo> mods, boolean force) {
 		initialize();
 		if (mods == null || mods.isEmpty()) {
@@ -619,7 +806,7 @@ public class AimlGuiClient implements ClientModInitializer {
 		}
 		List<ModInfo> withWork = new ArrayList<>();
 		for (ModInfo mod : mods) {
-			if (mod != null) {
+			if (mod != null && !ModFilters.isBuiltin(mod)) {
 				withWork.add(mod);
 			}
 		}
@@ -632,10 +819,20 @@ public class AimlGuiClient implements ClientModInitializer {
 			GUI_STATE.setError("已有翻译任务正在运行，请先在「翻译任务」页等待完成或取消");
 			return false;
 		}
-		// 增量口径：没有待译/变更键（或全被人工/jar 保护）→ 不入队，不花钱
-		if (c.countPlannedEntries(withWork, force) == 0) {
-			GUI_STATE.setMessage("没有需要翻译的条目");
-			return false;
+		// Y4：待译数检查只读后台分析缓存（渲染线程不读盘/不算哈希）；无缓存时交给队列线程规划
+		ScanAnalysis a = lastAnalysis;
+		if (a != null) {
+			boolean allKnown = true;
+			for (ModInfo m : withWork) {
+				if (a.of(m.id()) == null) {
+					allKnown = false;
+					break;
+				}
+			}
+			if (allKnown && a.plannedCount(withWork, force) == 0) {
+				GUI_STATE.setMessage("没有需要翻译的条目");
+				return false;
+			}
 		}
 		GUI_STATE.clearMessage();
 		TranslationManager mgr = translationManager();
@@ -644,22 +841,18 @@ public class AimlGuiClient implements ClientModInitializer {
 		return run != null;
 	}
 
-	/** 暂停当前翻译任务（当前批次结束后生效）。 */
 	public static void pauseTranslation() {
 		coordinator().pause();
 	}
 
-	/** 继续被暂停的翻译任务。 */
 	public static void resumeTranslation() {
 		coordinator().resume();
 	}
 
-	/** 取消当前翻译任务并停止后续队列；已成功写出的部分译文保留。 */
 	public static void cancelTranslation() {
 		coordinator().cancel();
 	}
 
-	/** 当前是否有翻译队列在运行。 */
 	public static boolean isTranslationActive() {
 		return coordinator().isActive();
 	}
@@ -670,13 +863,22 @@ public class AimlGuiClient implements ClientModInitializer {
 		if (c == null) {
 			synchronized (AimlGuiClient.class) {
 				if (coordinator == null) {
-					Path translationsDir = translationsDir();
-					AiTranslationStore store = new AiTranslationStore(translationsDir);
+					Path dir = translationsDir();
+					AiTranslationStore store = new AiTranslationStore(dir);
 					TranslationCoordinator created = new TranslationCoordinator(GUI_STATE, TRANSLATOR,
-							(ns, tr) -> store.mergeAndWrite(ns, tr).totalKeys(),
+							new TranslationCoordinator.OutputSink() {
+								@Override
+								public int merge(String ns, Map<String, String> tr) throws Exception {
+									return store.mergeAndWrite(ns, tr).totalKeys();
+								}
+
+								@Override
+								public int merge(String ns, Map<String, String> tr, Map<String, String> keySourceHashes) throws Exception {
+									return store.mergeAndWrite(ns, tr, keySourceHashes).totalKeys();
+								}
+							},
 							ResourcePackPublisher::publishAndActivate,
 							AimlGuiClient::planJobs);
-					// 队列完成每个 Mod（无失败/取消/写盘错误）即 markDone 基线：下次启动不再询问/重译已完成部分
 					created.setModRunListener((finishedMod, ok) -> {
 						if (ok && finishedMod != null) {
 							modStateStore.markDone(finishedMod.id(), finishedMod.version(),
@@ -691,8 +893,12 @@ public class AimlGuiClient implements ClientModInitializer {
 		return c;
 	}
 
-	/** 在后台 daemon 线程执行（文件扫描 / 网络测试连接等）。 */
+	/** 在后台 daemon 线程执行（文件扫描 / 分析 / 网络测试连接等）。 */
 	public static void runOffThread(Runnable task) {
+		CompletableFuture.runAsync(task, worker());
+	}
+
+	private static ExecutorService worker() {
 		ExecutorService w = worker;
 		if (w == null) {
 			synchronized (AimlGuiClient.class) {
@@ -706,7 +912,7 @@ public class AimlGuiClient implements ClientModInitializer {
 				w = worker;
 			}
 		}
-		CompletableFuture.runAsync(task, w);
+		return w;
 	}
 
 	// ------------------------------------------------------------------
@@ -725,10 +931,7 @@ public class AimlGuiClient implements ClientModInitializer {
 		initialized = true;
 	}
 
-	/**
-	 * 把 {@link TranslationManager} 适配成 {@link TranslationCoordinator.Translator}。
-	 * 持有当前一轮队列使用的 manager 实例（设置变更重建 manager 时旧实例会被取消，协调器据此停止队列）。
-	 */
+	/** 把 {@link TranslationManager} 适配成 {@link TranslationCoordinator.Translator}（持有当前一轮队列使用的 manager 实例）。 */
 	private static final class ManagerTranslator implements TranslationCoordinator.Translator {
 		private volatile TranslationManager manager;
 		private volatile Consumer<TranslationManager.BatchProgress> batchListener;

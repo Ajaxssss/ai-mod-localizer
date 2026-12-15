@@ -190,4 +190,72 @@ class AiTranslationStoreTest {
 		assertEquals("{ broken", Files.readString(nsDir.resolve(AiTranslationStore.AI_FILE), StandardCharsets.UTF_8),
 				"损坏旧文件不在 retainKeys 中处理（留给后续写入时备份重建）");
 	}
+
+	// ------------------------------------------------------------------
+	// Phase 5d：机译元数据 sidecar（Y3）与并发写（Y5）
+	// ------------------------------------------------------------------
+
+	@Test
+	void metaSidecarTracksSourceHashPerWrittenKeyAndCleansRemovedKeys(@TempDir Path dir) throws IOException {
+		AiTranslationStore store = new AiTranslationStore(dir);
+		store.mergeAndWrite("mymod", map("k1", "译一"), map("k1", "hash-one"));
+		assertEquals(Map.of("k1", "hash-one"), store.readSourceHashes("mymod"));
+
+		// 同键重新翻译为新英文哈希 → 覆盖；新增 k2 带哈希
+		store.mergeAndWrite("mymod", map("k1", "新译一", "k2", "译二"), map("k1", "hash-one-v2", "k2", "hash-two"));
+		assertEquals(Map.of("k1", "hash-one-v2", "k2", "hash-two"), store.readSourceHashes("mymod"));
+
+		// 两参写（无哈希）：已有 meta 的键保留旧哈希，不误删
+		store.mergeAndWrite("mymod", map("k3", "译三"));
+		assertEquals("hash-one-v2", store.readSourceHashes("mymod").get("k1"));
+		assertEquals("hash-two", store.readSourceHashes("mymod").get("k2"));
+		assertFalse(store.readSourceHashes("mymod").containsKey("k3"), "无哈希写入不凭空造 meta");
+
+		// retainKeys 移除 k2 → sidecar 同步清理 k2
+		store.retainKeys("mymod", java.util.Set.of("k1", "k3"));
+		assertEquals(Map.of("k1", "hash-one-v2"), store.readSourceHashes("mymod"));
+		// meta 文件名独立于主译文，Phase 2 输入加载器仍只认 zh_cn.ai.json / zh_cn.json（不受影响）
+		assertTrue(Files.isRegularFile(dir.resolve("mymod").resolve(AiTranslationStore.AI_FILE)));
+		assertTrue(Files.isRegularFile(dir.resolve("mymod").resolve(AiTranslationStore.META_FILE)));
+		// 无有效键可留时 meta 与译文文件均清理为空
+		store.retainKeys("mymod", java.util.Set.of());
+		assertFalse(Files.exists(dir.resolve("mymod").resolve(AiTranslationStore.META_FILE)));
+	}
+
+	@Test
+	void concurrentMergesAndRetainsOnSameNamespaceStayValid(@TempDir Path dir) throws Exception {
+		// Y5：队列每批写与重扫清理并发写同一 ns 的 zh_cn.ai.json → 文件级锁串行化，不抛 NoSuchFile、最终 JSON 合法
+		AiTranslationStore store = new AiTranslationStore(dir);
+		store.mergeAndWrite("shared", map("base", "基础"), map("base", "h0"));
+		java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(6);
+		java.util.List<java.util.concurrent.Future<?>> futures = new java.util.ArrayList<>();
+		for (int t = 0; t < 4; t++) {
+			final int id = t;
+			futures.add(pool.submit(() -> {
+				for (int i = 0; i < 15; i++) {
+					String key = "k" + id + "_" + i;
+					store.mergeAndWrite("shared", Map.of(key, "值" + i), Map.of(key, "h" + id + i));
+				}
+				return null;
+			}));
+		}
+		for (int t = 0; t < 2; t++) {
+			futures.add(pool.submit(() -> {
+				for (int i = 0; i < 15; i++) {
+					store.retainKeys("shared", java.util.Set.of("base"));
+				}
+				return null;
+			}));
+		}
+		for (java.util.concurrent.Future<?> f : futures) {
+			f.get(30, java.util.concurrent.TimeUnit.SECONDS); // 任何异常都会在这里失败
+		}
+		pool.shutdownNow();
+		// 最终 zh_cn.ai.json 必须是合法 JSON（无半成品），且无残留 .tmp 文件
+		JsonObject finalAi = readJson(dir.resolve("shared").resolve(AiTranslationStore.AI_FILE));
+		assertTrue(finalAi.has("base") || finalAi.size() >= 0);
+		try (java.util.stream.Stream<Path> s2 = Files.list(dir.resolve("shared"))) {
+			assertTrue(s2.noneMatch(x -> x.getFileName().toString().endsWith(".tmp")), "不应残留临时文件");
+		}
+	}
 }

@@ -28,13 +28,11 @@ public class NewModPromptScreen extends Screen {
 
 	private final Screen parent;
 	private final List<ModDiff> diffs;
-	private final int skippedCount;
 
-	public NewModPromptScreen(Screen parent, List<ModDiff> diffs, int skippedCount) {
+	public NewModPromptScreen(Screen parent, List<ModDiff> diffs) {
 		super(Component.literal("发现未汉化 Mod"));
 		this.parent = parent;
 		this.diffs = diffs == null ? List.of() : List.copyOf(diffs);
-		this.skippedCount = Math.max(0, skippedCount);
 	}
 
 	private boolean allNew() {
@@ -88,8 +86,8 @@ public class NewModPromptScreen extends Screen {
 			y += 12;
 			shown++;
 		}
-		if (diffs.size() > shown || skippedCount > 0) {
-			g.text(font, "... 等共 " + (diffs.size() + skippedCount) + " 个 Mod", 16, y, 0xFFAAAAAA);
+		if (diffs.size() > shown) {
+			g.text(font, "... 等共 " + diffs.size() + " 个 Mod", 16, y, 0xFFAAAAAA);
 		}
 
 		String msg = AimlGuiClient.guiState().message();

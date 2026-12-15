@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.aimodlocalizer.scanner.LanguageExtractorTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-15T16:38:49.918Z" hostname="QROYS" time="0.356">
+<testsuite name="com.aimodlocalizer.scanner.LanguageExtractorTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-15T17:03:20.211Z" hostname="QROYS" time="0.341">
   <properties/>
-  <testcase name="mergesLanguageFilesForSameNamespaceAcrossRoots(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.04"/>
-  <testcase name="scansAllNamespacesInDirectoryRoot(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.039"/>
-  <testcase name="corruptChineseJsonRecordsIssueAndKeepsOtherNamespaces(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.026"/>
-  <testcase name="readsFromZipFileSystemRootWithoutModifyingJar(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.039"/>
+  <testcase name="mergesLanguageFilesForSameNamespaceAcrossRoots(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.033"/>
+  <testcase name="scansAllNamespacesInDirectoryRoot(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.035"/>
+  <testcase name="corruptChineseJsonRecordsIssueAndKeepsOtherNamespaces(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.025"/>
+  <testcase name="readsFromZipFileSystemRootWithoutModifyingJar(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.036"/>
   <testcase name="emptyOrNullRootsProduceEmptyResult()" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.0"/>
-  <testcase name="nonUtf8FilesRecordIssueAndAreSkipped(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.025"/>
-  <testcase name="handlesEmptyFilesAndChineseOnlyNamespace(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.027"/>
-  <testcase name="engineCatchesRuntimeExceptionThrownByExtractorPerMod(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.017"/>
-  <testcase name="flattensNestedObjectsAndReportsNonStringLeaves(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.018"/>
-  <testcase name="readsNestedJarExtractedByLoader(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.055"/>
-  <testcase name="singleModFailureIsIsolatedByScanEngine(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.033"/>
+  <testcase name="nonUtf8FilesRecordIssueAndAreSkipped(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.029"/>
+  <testcase name="handlesEmptyFilesAndChineseOnlyNamespace(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.03"/>
+  <testcase name="engineCatchesRuntimeExceptionThrownByExtractorPerMod(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.016"/>
+  <testcase name="flattensNestedObjectsAndReportsNonStringLeaves(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.017"/>
+  <testcase name="readsNestedJarExtractedByLoader(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.047"/>
+  <testcase name="singleModFailureIsIsolatedByScanEngine(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.037"/>
   <testcase name="jsonWithNonObjectTopLevelIsReportedAndSkipped(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.03"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>

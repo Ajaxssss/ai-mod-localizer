@@ -1,18 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.aimodlocalizer.gui.ModStateStoreTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-15T16:38:48.475Z" hostname="QROYS" time="0.456">
+<testsuite name="com.aimodlocalizer.gui.ModStateStoreTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-15T17:03:18.858Z" hostname="QROYS" time="0.385">
   <properties/>
-  <testcase name="corruptFileIsBackedUpAndTreatedAsEmpty(Path)" classname="com.aimodlocalizer.gui.ModStateStoreTest" time="0.398"/>
-  <testcase name="touchCheckedOnlyUpdatesCheckedTime(Path)" classname="com.aimodlocalizer.gui.ModStateStoreTest" time="0.005"/>
-  <testcase name="wrongSchemaVersionIsResetAndBackedUp(Path)" classname="com.aimodlocalizer.gui.ModStateStoreTest" time="0.012"/>
-  <testcase name="contentHashChangesWhenAnyKeyAddedRemovedOrEnglishChanged()" classname="com.aimodlocalizer.gui.ModStateStoreTest" time="0.002"/>
-  <testcase name="inMemoryNeverTouchesDisk(Path)" classname="com.aimodlocalizer.gui.ModStateStoreTest" time="0.004"/>
-  <testcase name="invalidModEntryIsSkippedWhileValidOnesSurvive(Path)" classname="com.aimodlocalizer.gui.ModStateStoreTest" time="0.011"/>
-  <testcase name="roundTripThroughFile(Path)" classname="com.aimodlocalizer.gui.ModStateStoreTest" time="0.016"/>
-  <testcase name="bumpVersionOnlyUpdatesVersionAndCheckTimeButKeepsFingerprint(Path)" classname="com.aimodlocalizer.gui.ModStateStoreTest" time="0.004"/>
-  <system-out><![CDATA[[00:38:48] [Test worker/WARN]: [AI Mod Localizer] mod_state: corrupt/invalid file, resetting to empty: JsonSyntaxException: com.google.gson.stream.MalformedJsonException: Expected ':' at line 1 column 9 path $.this
+  <testcase name="corruptFileIsBackedUpAndTreatedAsEmpty(Path)" classname="com.aimodlocalizer.gui.ModStateStoreTest" time="0.349"/>
+  <testcase name="wrongSchemaVersionIsResetAndBackedUp(Path)" classname="com.aimodlocalizer.gui.ModStateStoreTest" time="0.011"/>
+  <testcase name="contentHashChangesWhenAnyKeyAddedRemovedOrEnglishChanged()" classname="com.aimodlocalizer.gui.ModStateStoreTest" time="0.001"/>
+  <testcase name="inMemoryNeverTouchesDisk(Path)" classname="com.aimodlocalizer.gui.ModStateStoreTest" time="0.003"/>
+  <testcase name="invalidModEntryIsSkippedWhileValidOnesSurvive(Path)" classname="com.aimodlocalizer.gui.ModStateStoreTest" time="0.007"/>
+  <testcase name="roundTripThroughFile(Path)" classname="com.aimodlocalizer.gui.ModStateStoreTest" time="0.01"/>
+  <testcase name="bumpVersionOnlyUpdatesVersionAndCheckTimeButKeepsFingerprint(Path)" classname="com.aimodlocalizer.gui.ModStateStoreTest" time="0.003"/>
+  <testcase name="staleSnapshotMarkDoneDoesNotOverwriteNewerRecord()" classname="com.aimodlocalizer.gui.ModStateStoreTest" time="0.0"/>
+  <system-out><![CDATA[[01:03:19] [Test worker/WARN]: [AI Mod Localizer] mod_state: corrupt/invalid file, resetting to empty: JsonSyntaxException: com.google.gson.stream.MalformedJsonException: Expected ':' at line 1 column 9 path $.this
 See https://github.com/google/gson/blob/main/Troubleshooting.md#malformed-json
-[00:38:48] [Test worker/WARN]: [AI Mod Localizer] mod_state: corrupt/invalid file, resetting to empty: IOException: schemaVersion 不受支持
-[00:38:48] [Test worker/WARN]: [AI Mod Localizer] mod_state: skip invalid mod entry bad: 记录不是对象
+[01:03:19] [Test worker/WARN]: [AI Mod Localizer] mod_state: corrupt/invalid file, resetting to empty: IOException: schemaVersion 不受支持
+[01:03:19] [Test worker/WARN]: [AI Mod Localizer] mod_state: skip invalid mod entry bad: 记录不是对象
+[01:03:19] [Test worker/WARN]: [AI Mod Localizer] mod_state: ignore stale markDone for mymod (now=100 < existing=500)
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

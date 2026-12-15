@@ -42,6 +42,14 @@ public final class AutomationOrchestrator {
 	@FunctionalInterface
 	public interface RemovedKeyCleaner {
 		int cleanupRemovedKeys(ModInfo mod, ModEffective effective);
+
+		/**
+		 * Y2：带「namespace → 全局英文键并集」的重载（生产实现应覆写此方法，清理时按全局键集保留同 namespace 其它 Mod 的机译）；
+		 * 默认退回两参版本（测试/旧实现兼容）。
+		 */
+		default int cleanupRemovedKeys(ModInfo mod, ModEffective effective, Map<String, java.util.Set<String>> globalEnKeys) {
+			return cleanupRemovedKeys(mod, effective);
+		}
 	}
 
 	/**
@@ -163,7 +171,20 @@ public final class AutomationOrchestrator {
 
 	public Decision evaluate(ScanResult scan, LoadResult loaded, AutomationMode mode,
 			boolean hasApiKey, boolean queueActive, boolean canPromptNow, long now) {
+		// 旧入口（测试/单 ScanResult 调用）：在内存中构建预计算视图后走统一实现（不读盘、不写 meta）
+		return evaluate(ScanAnalysis.computeWith(scan, loaded, stateStore, Map.of()),
+				mode, hasApiKey, queueActive, canPromptNow, now);
+	}
+
+	/**
+	 * 统一评估入口（Y4）：使用后台预计算好的 {@link ScanAnalysis}（UI 线程无需再读文件/算哈希）。
+	 */
+	public Decision evaluate(ScanAnalysis analysis, AutomationMode mode,
+			boolean hasApiKey, boolean queueActive, boolean canPromptNow, long now) {
 		AutomationMode m = mode == null ? AutomationMode.ASK : mode;
+		ScanAnalysis an = analysis == null ? ScanAnalysis.empty() : analysis;
+		ScanResult scan = an.scan();
+		Map<String, java.util.Set<String>> globalKeys = an.globalEnKeys();
 		List<ModDiff> newMods = new ArrayList<>();
 		List<ModDiff> updatedMods = new ArrayList<>();
 		List<ModDiff> versionOnly = new ArrayList<>();
@@ -176,12 +197,16 @@ public final class AutomationOrchestrator {
 		int seeded = 0;
 		int removedFromAi = 0;
 		boolean cleanedAny = false;
+		// Y5：翻译队列正在写 zh_cn.ai.json 时，本轮不执行删键清理/静默归档（延后到队列结束后的重评估）
+		boolean deferCleanup = queueActive;
 
-		LoadResult in = loaded == null ? new LoadResult(List.of(), List.of()) : loaded;
 		if (scan != null && scan.mods() != null) {
 			for (ModInfo mod : scan.mods()) {
 				if (mod == null || mod.id() == null) {
 					continue;
+				}
+				if (ModFilters.isBuiltin(mod)) {
+					continue; // Y1：内置 Mod（minecraft/java/fabricloader 等）不参与自动化候选/通知/翻译/清理
 				}
 				if (ignoreStore != null && ignoreStore.isIgnored(mod.id())) {
 					continue;
@@ -189,9 +214,12 @@ public final class AutomationOrchestrator {
 				if (sessionSkipped.contains(mod.id())) {
 					continue;
 				}
-				ModRecord baseline = stateStore == null ? null : stateStore.get(mod.id()).orElse(null);
-				ModDiff diff = ModDiffs.diff(mod, baseline);
-				ModEffective eff = EffectiveTranslations.forMod(mod, in, baseline);
+				ScanAnalysis.ModAnalysis ma = an.of(mod.id());
+				if (ma == null) {
+					continue;
+				}
+				ModDiff diff = ma.diff();
+				ModEffective eff = ma.effective();
 				staleHumanAll.addAll(eff.staleHumanKeys());
 				outdatedHumanAll.addAll(eff.outdatedHumanKeys());
 
@@ -214,39 +242,37 @@ public final class AutomationOrchestrator {
 							updatedMods.add(diff);
 						}
 						boolean deletionOnly = diff.isDeletionOnly();
-						Set<String> modified = deletionOnly ? Set.of() : new TreeSet<>(diff.modified());
-						boolean needsAi = !deletionOnly
-								&& !IncrementalPlanner.plan(mod, eff, modified, false).isEmpty();
+						// 预计算的增量待译数（Y3/Y4）：已成功对应当前英文的 modified 键不再计入
+						boolean needsAi = !deletionOnly && ma.plannedNormal() > 0;
 
 						if (needsAi) {
-							// 仍要 AI 处理：先静默清理该 Mod 的失效机译（删除的英文键），随后按模式分流
-							if (!eff.staleAiKeys().isEmpty() && cleaner != null) {
-								int removed = cleanup(mod, eff, notices);
+							if (!eff.staleAiKeys().isEmpty() && cleaner != null && !deferCleanup) {
+								int removed = cleanup(mod, eff, globalKeys, notices);
 								removedFromAi += removed;
 								cleanedAny |= removed > 0;
 							}
 							candidates.add(diff);
 							candidateMods.add(mod);
+						} else if (isNew) {
+							if (stateStore != null) {
+								stateStore.markDone(mod.id(), mod.version(), ModStateStore.snapshotsOf(mod), now);
+							}
+							seeded++;
+						} else if (deferCleanup) {
+							// Y5：仅删除/无需 AI 的更新在队列运行期间延后清理与归档
+							notices.add(mod.name() + " 的失效机译清理/归档已延后到翻译任务结束后处理");
 						} else {
-							// 无需 AI：NEW 且已全译 → 播种；UPDATED 仅删除 / 已由 human/jar 覆盖 → 清理+markDone
-							if (isNew) {
-								if (stateStore != null) {
-									stateStore.markDone(mod.id(), mod.version(), ModStateStore.snapshotsOf(mod), now);
-								}
-								seeded++;
-							} else {
-								if (!eff.staleAiKeys().isEmpty() && cleaner != null) {
-									int removed = cleanup(mod, eff, notices);
-									removedFromAi += removed;
-									cleanedAny |= removed > 0;
-								}
-								if (stateStore != null) {
-									stateStore.markDone(mod.id(), mod.version(), ModStateStore.snapshotsOf(mod), now);
-								}
-								silentCleaned.add(diff);
-								if (deletionOnly) {
-									notices.add(mod.name() + " 仅有删除的英文键：已清理 " + diff.removed().size() + " 条失效机译（人工译文保留）");
-								}
+							if (!eff.staleAiKeys().isEmpty() && cleaner != null) {
+								int removed = cleanup(mod, eff, globalKeys, notices);
+								removedFromAi += removed;
+								cleanedAny |= removed > 0;
+							}
+							if (stateStore != null) {
+								stateStore.markDone(mod.id(), mod.version(), ModStateStore.snapshotsOf(mod), now);
+							}
+							silentCleaned.add(diff);
+							if (deletionOnly) {
+								notices.add(mod.name() + " 仅有删除的英文键：已清理 " + diff.removed().size() + " 条失效机译（人工译文保留）");
 							}
 						}
 					}
@@ -271,16 +297,15 @@ public final class AutomationOrchestrator {
 			notices.add("有 " + outdatedHumanAll.size() + " 条人工译文可能已过时（英文原文已更新，人工译文仍保留）");
 		}
 
-		// ---- 去重键：模式 + 候选摘要 ----
+		// ---- 去重键：模式 + 候选摘要（不在分流前登记；未真正交付的挂起询问不占用去重，R1）----
 		StringBuilder keyBuilder = new StringBuilder(m.name());
 		for (ModDiff d : candidates) {
 			keyBuilder.append('|').append(d.modId()).append('@').append(d.toVersion())
 					.append('#').append(d.brief());
 		}
 		String decisionId = Integer.toHexString(keyBuilder.toString().hashCode()) + "-" + keyBuilder.length();
-		boolean duplicate = !candidates.isEmpty() && !seenDecisionIds.add(decisionId);
+		boolean duplicate = !candidates.isEmpty() && seenDecisionIds.contains(decisionId);
 		if (duplicate) {
-			// 同一决策已提示/提交过：不再重复弹窗/自动翻译/通知
 			return new Decision(decisionId, m, newMods, updatedMods, versionOnly, silentCleaned, seeded,
 					candidates, List.of(), List.of(), false, false, false, notices, "",
 					removedFromAi, new ArrayList<>(staleHumanAll), new ArrayList<>(outdatedHumanAll));
@@ -299,25 +324,29 @@ public final class AutomationOrchestrator {
 					if (canPromptNow) {
 						prompt = true;
 						promptMods = List.copyOf(candidates);
+						seenDecisionIds.add(decisionId); // 询问已交付
 					} else {
+						// R1：不抢屏 → 由客户端挂起 pendingPrompt（不登记 seen），进标题/打开 /aiml 时补弹并 markPromptDelivered
 						notifyOnly = true;
-						noticeMessage = summary + "待处理（未自动弹窗；输入 /aiml 打开 Mod 管理处理）";
+						noticeMessage = summary + " 待处理（未自动弹窗；进入标题界面或输入 /aiml 打开 Mod 管理处理）";
 					}
 				}
 				case AUTO_TRANSLATE -> {
 					if (hasApiKey && !queueActive) {
 						auto = true;
 						autoMods = List.copyOf(candidateMods);
+						seenDecisionIds.add(decisionId);
 					} else {
 						notifyOnly = true;
 						noticeMessage = summary + (hasApiKey
-								? "待处理（已有翻译任务正在运行，完成后请重试）"
-								: "待处理；自动翻译需要 API Key，当前降级为仅通知");
+								? " 待处理（已有翻译任务正在运行，完成后请重试）"
+								: " 待处理；自动翻译需要 API Key，当前降级为仅通知");
 					}
 				}
 				case NOTIFY_ONLY -> {
 					notifyOnly = true;
-					noticeMessage = summary + "待处理（仅通知模式：未弹窗、未翻译；输入 /aiml 打开 Mod 管理处理）";
+					noticeMessage = summary + " 待处理（仅通知模式：未弹窗、未翻译；输入 /aiml 打开 Mod 管理处理）";
+					seenDecisionIds.add(decisionId);
 				}
 			}
 			if (notifyOnly) {
@@ -329,9 +358,16 @@ public final class AutomationOrchestrator {
 				removedFromAi, new ArrayList<>(staleHumanAll), new ArrayList<>(outdatedHumanAll));
 	}
 
-	private int cleanup(ModInfo mod, ModEffective eff, List<String> notices) {
+	/** R1：客户端真正把挂起的询问屏展示给用户后调用，登记去重（之后同一决策不会重复弹）。 */
+	public void markPromptDelivered(String decisionId) {
+		if (decisionId != null) {
+			seenDecisionIds.add(decisionId);
+		}
+	}
+
+	private int cleanup(ModInfo mod, ModEffective eff, Map<String, java.util.Set<String>> globalEnKeys, List<String> notices) {
 		try {
-			int removed = cleaner.cleanupRemovedKeys(mod, eff);
+			int removed = cleaner.cleanupRemovedKeys(mod, eff, globalEnKeys);
 			return Math.max(0, removed);
 		} catch (RuntimeException e) {
 			notices.add("清理 " + mod.name() + " 的失效机译失败: " + e.getClass().getSimpleName());

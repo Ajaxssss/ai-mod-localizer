@@ -16,6 +16,8 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * AI 译文落盘器：把翻译结果合并写入 {@code <translationsDir>/<namespace>/zh_cn.ai.json}。
@@ -37,6 +39,18 @@ public final class AiTranslationStore {
 	public static final String AI_FILE = TranslationInputLoader.GENERATED_FILE;
 	/** 旧文件损坏时的备份文件名。 */
 	public static final String CORRUPT_BACKUP_FILE = AI_FILE + ".corrupt.bak";
+	/**
+	 * 机译元数据 sidecar（Y3）：扁平 JSON {@code {"key": "<生成该译文时的英文 sourceHash>"}}。
+	 * Phase 2 输入加载器只读 zh_cn.json / zh_cn.ai.json，不会读取或受此文件影响；用于判断「某键的 existing 机译是否已对应当前英文」。
+	 */
+	public static final String META_FILE = AI_FILE + ".meta.json";
+
+	/** namespace 文件级写锁（Y5）：同一进程内队列每批写、重扫清理、测试并发写同一 zh_cn.ai.json 时串行化。 */
+	private static final ConcurrentHashMap<String, Object> FILE_LOCKS = new ConcurrentHashMap<>();
+
+	private static Object lockFor(Path file) {
+		return FILE_LOCKS.computeIfAbsent(file.toAbsolutePath().normalize().toString(), k -> new Object());
+	}
 
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
@@ -84,7 +98,24 @@ public final class AiTranslationStore {
 	 * @throws IOException 目录创建或写盘失败
 	 */
 	public WriteResult mergeAndWrite(String namespace, Map<String, String> translations) throws IOException {
+		return mergeAndWrite(namespace, translations, Map.of());
+	}
+
+	/**
+	 * 合并写回并同步机译元数据 sidecar（Y3）：{@code keySourceHashes} 给出本次写入的译文对应的英文 sourceHash，
+	 * 写入 zh_cn.ai.json 后把 {@code zh_cn.ai.meta.json} 中这些键的哈希更新（保留未涉及键、移除已不存在的键）。
+	 * 同一 namespace 的写操作经文件级锁串行（Y5），临时文件名带 UUID 避免并发撞名。
+	 */
+	public WriteResult mergeAndWrite(String namespace, Map<String, String> translations,
+			Map<String, String> keySourceHashes) throws IOException {
 		Path file = fileFor(namespace);
+		synchronized (lockFor(file)) {
+			return mergeAndWriteLocked(namespace, file, translations, keySourceHashes);
+		}
+	}
+
+	private WriteResult mergeAndWriteLocked(String namespace, Path file, Map<String, String> translations,
+			Map<String, String> keySourceHashes) throws IOException {
 		Map<String, String> merged = new LinkedHashMap<>();
 		boolean backupCreated = false;
 		if (Files.isRegularFile(file)) {
@@ -119,7 +150,53 @@ public final class AiTranslationStore {
 			return new WriteResult(namespace, file, before, 0, 0, backupCreated, false);
 		}
 		writeAtomically(file, merged);
+		updateMetaLocked(file, merged, translations, keySourceHashes);
 		return new WriteResult(namespace, file, merged.size(), added, overwritten, backupCreated, true);
+	}
+
+	/** 读取某 namespace 的机译元数据（key → 英文 sourceHash）；文件缺失/损坏返回空映射（不抛）。 */
+	public Map<String, String> readSourceHashes(String namespace) {
+		if (!NamespaceTranslations.isValidNamespace(namespace)) {
+			return Map.of();
+		}
+		return readSourceHashesFile(fileFor(namespace).resolveSibling(META_FILE));
+	}
+
+	private static Map<String, String> readSourceHashesFile(Path metaFile) {
+		if (metaFile == null || !Files.isRegularFile(metaFile)) {
+			return Map.of();
+		}
+		try {
+			return readStrict(metaFile);
+		} catch (IOException | RuntimeException e) {
+			return Map.of();
+		}
+	}
+
+	/** 更新 sidecar 元数据：只保留 merged 中的键；本次写入且有 hash 的键更新为新 hash，其余保留旧值。 */
+	private static void updateMetaLocked(Path aiFile, Map<String, String> merged, Map<String, String> translations,
+			Map<String, String> keySourceHashes) {
+		Path metaFile = aiFile.resolveSibling(META_FILE);
+		try {
+			Map<String, String> old = readSourceHashesFile(metaFile);
+			Map<String, String> meta = new LinkedHashMap<>();
+			for (String key : merged.keySet()) {
+				boolean writtenNow = translations != null && translations.containsKey(key);
+				String newHash = writtenNow && keySourceHashes != null ? keySourceHashes.get(key) : null;
+				if (newHash != null && !newHash.isBlank()) {
+					meta.put(key, newHash);
+				} else if (old.containsKey(key)) {
+					meta.put(key, old.get(key));
+				}
+			}
+			if (meta.isEmpty()) {
+				Files.deleteIfExists(metaFile);
+			} else if (!meta.equals(old) || !Files.isRegularFile(metaFile)) {
+				writeAtomically(metaFile, meta);
+			}
+		} catch (IOException | RuntimeException ignored) {
+			// 元数据 sidecar 失败不影响主译文文件（最坏下次对 modified 键保守重译一次）
+		}
 	}
 
 	/**
@@ -138,6 +215,12 @@ public final class AiTranslationStore {
 	 */
 	public java.util.List<String> retainKeys(String namespace, java.util.Set<String> validKeys) throws IOException {
 		Path file = fileFor(namespace);
+		synchronized (lockFor(file)) {
+			return retainKeysLocked(file, validKeys);
+		}
+	}
+
+	private java.util.List<String> retainKeysLocked(Path file, java.util.Set<String> validKeys) throws IOException {
 		if (!Files.isRegularFile(file)) {
 			return java.util.List.of();
 		}
@@ -165,6 +248,26 @@ public final class AiTranslationStore {
 			kept = new LinkedHashMap<>();
 		}
 		writeAtomically(file, kept);
+		// 同步清理 sidecar：只保留仍存在的键，移除被删键的元数据
+		Path metaFile = file.resolveSibling(META_FILE);
+		if (Files.isRegularFile(metaFile)) {
+			Map<String, String> oldMeta = readSourceHashesFile(metaFile);
+			Map<String, String> newMeta = new LinkedHashMap<>();
+			for (String key : kept.keySet()) {
+				if (oldMeta.containsKey(key)) {
+					newMeta.put(key, oldMeta.get(key));
+				}
+			}
+			try {
+				if (newMeta.isEmpty()) {
+					Files.deleteIfExists(metaFile);
+				} else if (!newMeta.equals(oldMeta)) {
+					writeAtomically(metaFile, newMeta);
+				}
+			} catch (IOException | RuntimeException ignored) {
+				// sidecar 失败不影响主译文清理
+			}
+		}
 		return removed;
 	}
 
@@ -222,7 +325,7 @@ public final class AiTranslationStore {
 			obj.addProperty(e.getKey(), e.getValue());
 		}
 		byte[] bytes = (GSON.toJson(obj) + "\n").getBytes(StandardCharsets.UTF_8);
-		Path tmp = file.resolveSibling(AI_FILE + ".tmp");
+		Path tmp = file.resolveSibling(file.getFileName() + "." + UUID.randomUUID() + ".tmp");
 		Files.write(tmp, bytes);
 		try {
 			Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);

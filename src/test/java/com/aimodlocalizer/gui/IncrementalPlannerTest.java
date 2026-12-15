@@ -86,4 +86,49 @@ class IncrementalPlannerTest {
 		assertEquals("alpha", jobs.get(0).namespace());
 		assertEquals(List.of("a1"), new ArrayList<>(jobs.get(0).entries().keySet()));
 	}
+
+	@Test
+	void builtinModAndMinecraftNamespaceAreNeverPlanned() {
+		ModInfo mc = TestMods.mod("minecraft", "26.4", TestMods.ns("minecraft", TestMods.en("block.stone", "Stone")));
+		assertTrue(IncrementalPlanner.plan(mc, EffectiveTranslations.fromJarOnly(mc), Set.of(), false).isEmpty());
+		assertTrue(IncrementalPlanner.plan(mc, EffectiveTranslations.fromJarOnly(mc), Set.of(), true).isEmpty());
+		ModInfo mod = TestMods.mod("m", "1.0",
+				TestMods.ns("minecraft", TestMods.en("block.custom", "Custom")),
+				TestMods.ns("m", TestMods.en("item.x", "X")));
+		List<TranslationCoordinator.NamespaceJob> jobs = IncrementalPlanner.plan(mod, EffectiveTranslations.fromJarOnly(mod), true);
+		assertEquals(1, jobs.size());
+		assertEquals("m", jobs.get(0).namespace());
+	}
+
+	@Test
+	void modifiedKeyAlreadyTranslatedForCurrentEnglishIsSkippedUsingMetaHashes() {
+		// 基线与当前英文：k1 英文变了但 meta 证明已有对应当前英文的机译 → 跳过；k2 英文变了但 meta 是旧英文 → 重译
+		ModInfo oldMod = TestMods.mod("m", "1.0", TestMods.ns("ns", TestMods.en("k1", "One"), TestMods.en("k2", "Two")));
+		ModInfo newMod = TestMods.mod("m", "1.1", TestMods.ns("ns", TestMods.en("k1", "One!"), TestMods.en("k2", "Two!")));
+		LoadResult lr = new LoadResult(List.of(new NamespaceTranslations("ns", Map.of(),
+				Map.of("k1", "新一", "k2", "旧二"))), List.of());
+		ModEffective eff = EffectiveTranslations.forMod(newMod, lr, null);
+		java.util.Map<String, String> meta = new java.util.HashMap<>();
+		meta.put("k1", com.aimodlocalizer.ai.TranslationCache.sourceHash("One!"));
+		meta.put("k2", com.aimodlocalizer.ai.TranslationCache.sourceHash("Two"));
+		List<TranslationCoordinator.NamespaceJob> jobs = IncrementalPlanner.plan(newMod, eff, Set.of("k1", "k2"), false,
+				Map.of("ns", meta));
+		assertEquals(List.of("k2"), new ArrayList<>(jobs.get(0).entries().keySet()),
+				"k1 已有对应当前英文的机译（meta 匹配）不再重复请求；k2 meta 不匹配仍需重译");
+		// meta 缺失（旧数据）→ 保守重译一次
+		List<TranslationCoordinator.NamespaceJob> jobsNoMeta = IncrementalPlanner.plan(newMod, eff, Set.of("k1", "k2"), false,
+				Map.of("ns", Map.of("k2", meta.get("k2"))));
+		assertEquals(List.of("k1", "k2"), new ArrayList<>(jobsNoMeta.get(0).entries().keySet()));
+	}
+
+	@Test
+	void modifiedKeyRecheckDoesNotSkipBaselineMismatchedMetaForManualEnglishChange() {
+		// k1 的 meta 哈希对应当前英文，但英文后来又变了（mismatch）→ 必须重译
+		ModInfo mod = TestMods.mod("m", "1.0", TestMods.ns("ns", TestMods.en("k1", "Newest")));
+		LoadResult lr = new LoadResult(List.of(new NamespaceTranslations("ns", Map.of(), Map.of("k1", "旧机译"))), List.of());
+		ModEffective eff = EffectiveTranslations.forMod(mod, lr, null);
+		List<TranslationCoordinator.NamespaceJob> jobs = IncrementalPlanner.plan(mod, eff, Set.of("k1"), false,
+				Map.of("ns", Map.of("k1", com.aimodlocalizer.ai.TranslationCache.sourceHash("Oldest"))));
+		assertEquals(List.of("k1"), new ArrayList<>(jobs.get(0).entries().keySet()));
+	}
 }

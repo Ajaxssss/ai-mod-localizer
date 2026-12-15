@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.aimodlocalizer.gui.IgnoreStoreTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-15T16:38:48.442Z" hostname="QROYS" time="0.024">
+<testsuite name="com.aimodlocalizer.gui.IgnoreStoreTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-15T17:03:18.833Z" hostname="QROYS" time="0.018">
   <properties/>
   <testcase name="inMemoryStoreWorks()" classname="com.aimodlocalizer.gui.IgnoreStoreTest" time="0.0"/>
-  <testcase name="permanentIgnoreRoundTrip(Path)" classname="com.aimodlocalizer.gui.IgnoreStoreTest" time="0.009"/>
-  <testcase name="temporaryIgnoreIsSessionOnlyAndNotPersisted(Path)" classname="com.aimodlocalizer.gui.IgnoreStoreTest" time="0.004"/>
-  <testcase name="unignoreRemovesBothTemporaryAndPermanent(Path)" classname="com.aimodlocalizer.gui.IgnoreStoreTest" time="0.008"/>
+  <testcase name="permanentIgnoreRoundTrip(Path)" classname="com.aimodlocalizer.gui.IgnoreStoreTest" time="0.008"/>
+  <testcase name="temporaryIgnoreIsSessionOnlyAndNotPersisted(Path)" classname="com.aimodlocalizer.gui.IgnoreStoreTest" time="0.003"/>
+  <testcase name="unignoreRemovesBothTemporaryAndPermanent(Path)" classname="com.aimodlocalizer.gui.IgnoreStoreTest" time="0.007"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

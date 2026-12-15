@@ -1,6 +1,7 @@
 package com.aimodlocalizer.gui;
 
 import com.aimodlocalizer.AiModLocalizer;
+import com.aimodlocalizer.ai.TranslationCache;
 import com.aimodlocalizer.ai.TranslationManager;
 import com.aimodlocalizer.scanner.model.LanguageEntry;
 import com.aimodlocalizer.scanner.model.ModInfo;
@@ -66,6 +67,14 @@ public final class TranslationCoordinator {
 	@FunctionalInterface
 	public interface OutputSink {
 		int merge(String namespace, Map<String, String> translations) throws Exception;
+
+		/**
+		 * Phase 5d（Y3）：带「本次写入的键 → 生成译文的英文 sourceHash」的合并写盘重载；生产实现覆写它以同步
+		 * {@code zh_cn.ai.meta.json} 元数据 sidecar（默认退回两参版本，兼容测试/旧实现）。
+		 */
+		default int merge(String namespace, Map<String, String> translations, Map<String, String> keySourceHashes) throws Exception {
+			return merge(namespace, translations);
+		}
 	}
 
 	/** 任务规划抽象：默认按 jar 口径增量规划；Phase 5 生产接线使用「有效翻译 + 基线 modified 键」的 {@link IncrementalPlanner}。 */
@@ -266,6 +275,15 @@ public final class TranslationCoordinator {
 				totalEntries += job.entries().size();
 			}
 			final int total = totalEntries;
+			// Y3：本 Mod 各 namespace 的 key → 英文 sourceHash（供每批/收尾落盘时同步机译元数据 sidecar）
+			Map<String, Map<String, String>> hashesByNs = new java.util.TreeMap<>();
+			for (NamespaceJob hj : jobs) {
+				Map<String, String> hs = new LinkedHashMap<>();
+				for (Map.Entry<String, String> e : hj.entries().entrySet()) {
+					hs.put(e.getKey(), TranslationCache.sourceHash(e.getValue()));
+				}
+				hashesByNs.put(hj.namespace(), hs);
+			}
 			state.startTask(mod.id(), model, total);
 			if (pauseRequested) {
 				state.setStatus(GuiState.Status.PAUSED);
@@ -281,7 +299,8 @@ public final class TranslationCoordinator {
 				// Phase 5「每批落盘」：该批成功的译文立即合并写入 zh_cn.ai.json（中途取消/崩溃/断电已译部分不丢）
 				if (!p.translations().isEmpty()) {
 					try {
-						int fileTotal = sink.merge(p.namespace(), p.translations());
+						int fileTotal = sink.merge(p.namespace(), p.translations(),
+								hashesByNs.getOrDefault(p.namespace(), Map.of()));
 						writtenByNs.put(modId + "/" + p.namespace(), fileTotal);
 						modWrote[0] = true;
 					} catch (Exception e) {
@@ -318,7 +337,8 @@ public final class TranslationCoordinator {
 				Map<String, String> translations = result.translations();
 				if (!translations.isEmpty()) {
 					try {
-						int fileTotal = sink.merge(job.namespace(), translations);
+						int fileTotal = sink.merge(job.namespace(), translations,
+								hashesByNs.getOrDefault(job.namespace(), Map.of()));
 						writtenByNs.put(mod.id() + "/" + job.namespace(), fileTotal);
 						modWrote[0] = true;
 					} catch (Exception e) {

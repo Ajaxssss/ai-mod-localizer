@@ -250,9 +250,15 @@ public class AISettingsScreen extends Screen {
 		String msg = AimlGuiClient.guiState().message();
 		int color;
 		if (msg.isEmpty()) {
-			msg = AimlGuiClient.credentialStore().isPersistent()
-					? "提示：API Key 已用 Windows DPAPI 加密保存（仅当前用户可解密，重启自动读回）"
-					: "提示：API Key 仅保存在本次运行内存中，重启游戏后需重新输入";
+			boolean persistent = AimlGuiClient.credentialStore().isPersistent();
+			boolean hasKey = !AimlGuiClient.apiKey().isEmpty();
+			if (persistent && hasKey) {
+				msg = "提示：API Key 已用 Windows DPAPI 加密保存（仅当前用户可解密，重启自动读回）";
+			} else if (persistent) {
+				msg = "提示：未设置 API Key；保存后会用 Windows DPAPI 加密存到本机（仅当前用户可解密）";
+			} else {
+				msg = "提示：API Key 仅保存在本次运行内存中，重启游戏后需重新输入";
+			}
 			color = 0xFF888888;
 		} else {
 			color = AimlGuiClient.guiState().isErrorMessage() ? 0xFFFF5555 : 0xFFFFFF55;

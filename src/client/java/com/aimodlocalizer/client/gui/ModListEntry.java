@@ -1,6 +1,7 @@
 package com.aimodlocalizer.client.gui;
 
 import com.aimodlocalizer.gui.ModDiffs;
+import com.aimodlocalizer.gui.ModFilters;
 import com.aimodlocalizer.scanner.model.ModInfo;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -49,9 +50,10 @@ public final class ModListEntry extends ContainerObjectSelectionList.Entry<ModLi
 		this.detailButton = Button.builder(Component.literal("详情"), b -> screen.openDetail(mod)).build();
 
 		boolean nothingToDo = mod.englishKeyCount() == 0;
-		startButton.active = !ignored && !nothingToDo && pendingCount > 0;
-		retranslateButton.active = !ignored && !nothingToDo;
-		ignoreButton.active = !ignored || true; // 已忽略也必须可点（取消忽略）
+		boolean builtin = ModFilters.isBuiltin(mod);
+		startButton.active = !builtin && !ignored && !nothingToDo && pendingCount > 0;
+		retranslateButton.active = !builtin && !ignored && !nothingToDo;
+		// ignoreButton 保持可点（已忽略时是「取消忽略」，未忽略时打开忽略动作屏）
 	}
 
 	public ModInfo mod() {
@@ -111,6 +113,9 @@ public final class ModListEntry extends ContainerObjectSelectionList.Entry<ModLi
 
 	/** 「更新」列文案：真实 diff 结论（四类）+ 忽略/本次跳过/上次未翻完。 */
 	private String updateLabel() {
+		if (ModFilters.isBuiltin(mod)) {
+			return "内置 Mod（不参与自动化/翻译）"; // Y1
+		}
 		if (ignored) {
 			return "已忽略";
 		}

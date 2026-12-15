@@ -1,5 +1,6 @@
 package com.aimodlocalizer.gui;
 
+import com.aimodlocalizer.ai.TranslationCache;
 import com.aimodlocalizer.ai.TranslationManager;
 import com.aimodlocalizer.pack.TranslationInputLoader;
 import com.aimodlocalizer.scanner.model.LanguageEntry;
@@ -533,5 +534,81 @@ class TranslationCoordinatorTest {
 		assertEquals("旧译One", ai.get("k1"), "失败键保留 ai.json 旧值，不删除已有译文");
 		assertEquals("新译Two", ai.get("k2"));
 		coordinator.shutdown();
+	}
+
+	@Test
+	void modifiedRetryAfterPartialSuccessOnlyRequestsFailedKey(@TempDir Path dir) throws Exception {
+		// Y3：两键英文都变了；上次 k1 成功、k2 失败（基线未推进）→ 重试只请求 k2，k1 不重复花钱
+		ModInfo oldMod = TestMods.mod("m", "1.0", TestMods.ns("m", TestMods.en("k1", "One"), TestMods.en("k2", "Two")));
+		ModStateStore state = ModStateStore.inMemory();
+		state.markDone("m", "1.0", ModStateStore.snapshotsOf(oldMod), 1L);
+		ModInfo newMod = TestMods.mod("m", "1.1", TestMods.ns("m", TestMods.en("k1", "One!"), TestMods.en("k2", "Two!")));
+
+		AiTranslationStore store = new AiTranslationStore(dir);
+		store.mergeAndWrite("m", Map.of("k1", "旧一", "k2", "旧二"),
+				Map.of("k1", TranslationCache.sourceHash("One"), "k2", TranslationCache.sourceHash("Two")));
+		TranslationCoordinator.OutputSink sink = new TranslationCoordinator.OutputSink() {
+			@Override
+			public int merge(String ns, Map<String, String> tr) throws Exception {
+				return store.mergeAndWrite(ns, tr).totalKeys();
+			}
+
+			@Override
+			public int merge(String ns, Map<String, String> tr, Map<String, String> hashes) throws Exception {
+				return store.mergeAndWrite(ns, tr, hashes).totalKeys();
+			}
+		};
+		TranslationCoordinator.JobPlanner planner = (mod, force) -> {
+			TranslationInputLoader.LoadResult loaded = new TranslationInputLoader().load(dir);
+			ModStateStore.ModRecord base = state.get(mod.id()).orElse(null);
+			EffectiveTranslations.ModEffective eff = EffectiveTranslations.forMod(mod, loaded, base, EffectiveTranslations.globalEnKeysOf(mod));
+			java.util.Set<String> modified = new java.util.TreeSet<>();
+			for (java.util.Set<String> ks : ModDiffs.modifiedKeysByNamespace(mod, base).values()) {
+				modified.addAll(ks);
+			}
+			java.util.Map<String, java.util.Map<String, String>> meta = new java.util.TreeMap<>();
+			for (com.aimodlocalizer.scanner.model.NamespaceInfo ns : mod.namespaces()) {
+				meta.put(ns.namespace(), store.readSourceHashes(ns.namespace()));
+			}
+			return IncrementalPlanner.plan(mod, eff, modified, force, meta);
+		};
+
+		// 第一次：k1 成功、k2 失败（超时）
+		GuiState state1 = new GuiState();
+		FakeTranslator t1 = new FakeTranslator();
+		t1.state = state1;
+		t1.scripts.add(call -> {
+			assertEquals(List.of("k1", "k2"), new ArrayList<>(call.entries().keySet()));
+			return CompletableFuture.completedFuture(new TranslationManager.TranslateResult(
+					Map.of("k1", "新一"), 2, 0, 1, 1, false, List.of("k2: 超时（>60s）")));
+		});
+		TranslationCoordinator c1 = new TranslationCoordinator(state1, t1, sink, () -> { }, planner);
+		AtomicInteger done1 = new AtomicInteger(-1);
+		c1.setModRunListener((m, ok) -> done1.set(ok ? 1 : 0));
+		c1.start(List.of(newMod), false, "model").get(10, TimeUnit.SECONDS);
+		assertEquals(GuiState.Status.FAILED, state1.snapshot().status());
+		assertEquals(0, done1.get(), "有失败不 markDone（基线与 meta 中 k2 仍是旧英文）");
+		assertEquals("新一", jsonOf(dir.resolve("m").resolve(AiTranslationStore.AI_FILE)).get("k1"));
+		assertEquals("旧二", jsonOf(dir.resolve("m").resolve(AiTranslationStore.AI_FILE)).get("k2"));
+		assertEquals(TranslationCache.sourceHash("One!"), store.readSourceHashes("m").get("k1"));
+		assertEquals(TranslationCache.sourceHash("Two"), store.readSourceHashes("m").get("k2"), "失败键 meta 保持旧英文哈希");
+		c1.shutdown();
+
+		// 重试（模拟重启后重扫/重试）：基线未推进仍为旧英文 → modified 仍含 k1,k2；
+		// 但 k1 的 meta 已对应当前英文 → 只请求 k2
+		GuiState state2 = new GuiState();
+		FakeTranslator t2 = new FakeTranslator();
+		t2.state = state2;
+		TranslationCoordinator c2 = new TranslationCoordinator(state2, t2, sink, () -> { }, planner);
+		AtomicInteger done2 = new AtomicInteger(-1);
+		c2.setModRunListener((m, ok) -> done2.set(ok ? 1 : 0));
+		c2.start(List.of(newMod), false, "model").get(10, TimeUnit.SECONDS);
+		assertEquals(1, t2.calls.size());
+		assertEquals(List.of("k2"), new ArrayList<>(t2.calls.get(0).entries().keySet()), "重试只请求失败键 k2，不再重复请求 k1");
+		assertEquals("新一", jsonOf(dir.resolve("m").resolve(AiTranslationStore.AI_FILE)).get("k1"), "已成功译文保留");
+		assertEquals("译:Two!", jsonOf(dir.resolve("m").resolve(AiTranslationStore.AI_FILE)).get("k2"));
+		assertEquals(1, done2.get(), "全部成功后回调 ok");
+		assertEquals(GuiState.Status.DONE, state2.snapshot().status());
+		c2.shutdown();
 	}
 }

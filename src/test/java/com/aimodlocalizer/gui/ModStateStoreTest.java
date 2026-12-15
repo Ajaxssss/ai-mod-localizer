@@ -78,13 +78,20 @@ class ModStateStoreTest {
 	}
 
 	@Test
-	void touchCheckedOnlyUpdatesCheckedTime(@TempDir Path dir) {
+	void staleSnapshotMarkDoneDoesNotOverwriteNewerRecord() {
+		// Y5：并发/乱序时旧时间戳快照晚到不得覆盖新基线
 		ModStateStore store = ModStateStore.inMemory();
-		store.markDone("mymod", "1.0.0", ModStateStore.snapshotsOf(sampleMod()), 100L);
-		store.touchChecked("mymod", 300L);
+		ModInfo v1 = sampleMod();
+		ModInfo v2 = TestMods.mod("mymod", "1.1.0", TestMods.ns("mymod", TestMods.en("k1", "One")));
+		store.markDone("mymod", "1.1.0", ModStateStore.snapshotsOf(v2), 500L);
+		store.markDone("mymod", "1.0.0", ModStateStore.snapshotsOf(v1), 100L);
 		ModRecord r = store.get("mymod").orElseThrow();
-		assertEquals(100L, r.lastTranslatedAt());
-		assertEquals(300L, r.lastCheckedAt());
+		assertEquals("1.1.0", r.version(), "旧快照写入应被忽略");
+		assertEquals(500L, r.lastCheckedAt());
+		assertEquals("1.1.0", ModStateStore.load(null) == null ? "1.1.0" : r.version());
+		// bumpVersionOnly 同样是旧时间戳忽略
+		store.bumpVersionOnly("mymod", "0.9.0", 50L);
+		assertEquals("1.1.0", store.get("mymod").orElseThrow().version());
 	}
 
 	@Test

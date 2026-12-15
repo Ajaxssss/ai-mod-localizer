@@ -105,6 +105,37 @@ public final class EffectiveTranslations {
 		return forMod(mod, new TranslationInputLoader.LoadResult(List.of(), List.of()), null);
 	}
 
+	/**
+	 * 全扫描范围内各命名空间的全部英文键并集（Y2：多 Mod 共用同一 namespace 时，删除键清理与失效机译判定
+	 * 必须用全局并集，不能只看单个 Mod 的 en 键，否则会把同 namespace 其它 Mod 的机译误判为失效）。
+	 */
+	public static Map<String, Set<String>> globalEnKeys(ScanResult scan) {
+		Map<String, Set<String>> out = new TreeMap<>();
+		if (scan == null || scan.mods() == null) {
+			return out;
+		}
+		for (ModInfo mod : scan.mods()) {
+			if (mod == null || mod.namespaces() == null) {
+				continue;
+			}
+			for (NamespaceInfo ns : mod.namespaces()) {
+				if (ns == null || ns.namespace() == null) {
+					continue;
+				}
+				Set<String> keys = out.computeIfAbsent(ns.namespace(), k -> new TreeSet<>());
+				for (LanguageEntry e : ns.entries()) {
+					keys.add(e.key());
+				}
+			}
+		}
+		return out;
+	}
+
+	/** 单 Mod 范围内的全局并集（仅该 Mod 自身，供单测/兜底）。 */
+	public static Map<String, Set<String>> globalEnKeysOf(ModInfo mod) {
+		return globalEnKeys(new ScanResult(mod == null ? List.of() : List.of(mod), 0, 0, 0, 0, 0, 0, 0.0, List.of(), 0L));
+	}
+
 	/** 对扫描结果整体计算（供 GUI/编排器使用）。 */
 	public static Map<String, ModEffective> forScan(ScanResult scan, TranslationInputLoader.LoadResult loaded, ModStateStore state) {
 		Map<String, ModEffective> out = new LinkedHashMap<>();
@@ -112,12 +143,13 @@ public final class EffectiveTranslations {
 			return out;
 		}
 		TranslationInputLoader.LoadResult in = loaded == null ? new TranslationInputLoader.LoadResult(List.of(), List.of()) : loaded;
+		Map<String, Set<String>> global = globalEnKeys(scan);
 		for (ModInfo mod : scan.mods()) {
 			if (mod == null) {
 				continue;
 			}
 			ModRecord baseline = state == null ? null : state.get(mod.id()).orElse(null);
-			out.put(mod.id(), forMod(mod, in, baseline));
+			out.put(mod.id(), forMod(mod, in, baseline, global));
 		}
 		return out;
 	}
@@ -130,6 +162,14 @@ public final class EffectiveTranslations {
 	 * @param baseline 状态基线（可为 null；仅用于 outdatedHumanKeys 判断）
 	 */
 	public static ModEffective forMod(ModInfo mod, TranslationInputLoader.LoadResult loaded, ModRecord baseline) {
+		return forMod(mod, loaded, baseline, globalEnKeysOf(mod));
+	}
+
+	/**
+	 * 计算单个 Mod 的有效翻译信息（Y2：失效机译/失效人工键按全局命名空间英文键并集判定）。
+	 */
+	public static ModEffective forMod(ModInfo mod, TranslationInputLoader.LoadResult loaded, ModRecord baseline,
+			Map<String, Set<String>> globalEnKeysByNs) {
 		if (mod == null) {
 			return new ModEffective("", Map.of(), 0, 0, 0.0, List.of(), List.of(), List.of(), List.of());
 		}
@@ -154,7 +194,8 @@ public final class EffectiveTranslations {
 				if (ns == null || ns.namespace() == null) {
 					continue;
 				}
-				NsEffective ne = computeNamespace(ns, inputByNs.get(ns.namespace()), baseline);
+				Set<String> globalKeys = globalEnKeysByNs == null ? null : globalEnKeysByNs.get(ns.namespace());
+				NsEffective ne = computeNamespace(ns, inputByNs.get(ns.namespace()), baseline, globalKeys);
 				nsOut.put(ns.namespace(), ne);
 				totalEn += ne.englishKeyCount();
 				totalTr += ne.translatedKeyCount();
@@ -170,7 +211,8 @@ public final class EffectiveTranslations {
 				new ArrayList<>(outdatedHumanAll));
 	}
 
-	private static NsEffective computeNamespace(NamespaceInfo ns, NamespaceTranslations input, ModRecord baseline) {
+	private static NsEffective computeNamespace(NamespaceInfo ns, NamespaceTranslations input, ModRecord baseline,
+			Set<String> globalEnKeysForNs) {
 		Map<String, String> human = input == null || input.human() == null ? Map.of() : input.human();
 		Map<String, String> generated = input == null || input.generated() == null ? Map.of() : input.generated();
 		NamespaceSnapshot baseNs = baseline == null || baseline.namespaces() == null ? null : baseline.namespaces().get(ns.namespace());
@@ -212,15 +254,17 @@ public final class EffectiveTranslations {
 			}
 		}
 
+		// Y2：失效判定用「该 namespace 全局英文键并集」；未提供时退回本 Mod 自身 en 键
+		Set<String> validEn = globalEnKeysForNs == null ? enKeys : globalEnKeysForNs;
 		List<String> staleAi = new ArrayList<>();
 		for (String k : generated.keySet()) {
-			if (!enKeys.contains(k)) {
+			if (!validEn.contains(k)) {
 				staleAi.add(k);
 			}
 		}
 		List<String> staleHuman = new ArrayList<>();
 		for (String k : human.keySet()) {
-			if (!enKeys.contains(k)) {
+			if (!validEn.contains(k)) {
 				staleHuman.add(k);
 			}
 		}

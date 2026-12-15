@@ -97,38 +97,35 @@ public final class ModStateStore {
 		return Collections.unmodifiableMap(new TreeMap<>(mods));
 	}
 
-	/** 标记 Mod 已完成（记录当前版本与各命名空间英文指纹，更新翻译/检查时间），并落盘。 */
+	/**
+	 * 标记 Mod 已完成（记录当前版本与各命名空间英文指纹，更新翻译/检查时间），并落盘。
+	 *
+	 * <p>Y5 并发保护：若已有更新的记录（{@code now < 现有 lastCheckedAt}，例如旧快照晚到），忽略本次旧写入，避免旧基线覆盖新基线。</p>
+	 */
 	public void markDone(String modId, String version, Map<String, NamespaceSnapshot> namespaces, long now) {
 		if (modId == null || modId.isEmpty()) {
+			return;
+		}
+		ModRecord old = mods.get(modId);
+		if (old != null && now < old.lastCheckedAt()) {
+			AiModLocalizer.LOGGER.warn("[AI Mod Localizer] mod_state: ignore stale markDone for {} (now={} < existing={})",
+					modId, now, old.lastCheckedAt());
 			return;
 		}
 		mods.put(modId, new ModRecord(version, now, now, namespaces));
 		flush();
 	}
 
-	/** 仅版本号变化（英文内容无变化）：更新版本基线并记检查时间，不触发翻译/询问，并落盘。 */
+	/** 仅版本号变化（英文内容无变化）：更新版本基线并记检查时间，不触发翻译/询问，并落盘（旧时间戳写入忽略）。 */
 	public void bumpVersionOnly(String modId, String version, long now) {
 		if (modId == null) {
 			return;
 		}
 		ModRecord old = mods.get(modId);
-		if (old == null) {
+		if (old == null || now < old.lastCheckedAt()) {
 			return;
 		}
 		mods.put(modId, new ModRecord(version, old.lastTranslatedAt(), now, old.namespaces()));
-		flush();
-	}
-
-	/** 仅更新最后检查时间（例如检查后仍待处理/被忽略），并落盘。 */
-	public void touchChecked(String modId, long now) {
-		if (modId == null) {
-			return;
-		}
-		ModRecord old = mods.get(modId);
-		if (old == null) {
-			return;
-		}
-		mods.put(modId, new ModRecord(old.version(), old.lastTranslatedAt(), now, old.namespaces()));
 		flush();
 	}
 

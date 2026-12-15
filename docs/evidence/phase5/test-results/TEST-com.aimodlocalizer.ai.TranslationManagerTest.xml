@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.aimodlocalizer.ai.TranslationManagerTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-15T16:38:37.713Z" hostname="QROYS" time="10.496">
+<testsuite name="com.aimodlocalizer.ai.TranslationManagerTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-15T17:03:07.236Z" hostname="QROYS" time="10.481">
   <properties/>
-  <testcase name="timesOutOnSlowServer()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="3.01"/>
-  <testcase name="cancelStopsInFlightRequest()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="5.011"/>
-  <testcase name="cancelWhilePausedTerminates()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.468"/>
+  <testcase name="timesOutOnSlowServer()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="3.012"/>
+  <testcase name="cancelStopsInFlightRequest()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="5.007"/>
+  <testcase name="cancelWhilePausedTerminates()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.466"/>
   <testcase name="cacheHitAvoidsSecondNetworkCall()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.009"/>
-  <testcase name="reportsProgressPerBatch()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.012"/>
-  <testcase name="endToEndTranslationPreservesKeysAndPlaceholders()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.01"/>
-  <testcase name="pauseHaltsBetweenBatchesAndResumeContinues()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="1.023"/>
-  <testcase name="forceRetranslatesNonManualKeysAndProtectsManualLocked()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.011"/>
-  <testcase name="batchProgressCarriesNamespaceAndBatchTranslationsForPerBatchPersistence()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.013"/>
-  <testcase name="retriesOnFailureThenSucceeds()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.214"/>
-  <testcase name="cancelPersistsForQueuedRequestAndResetAllowsNewRun()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.711"/>
+  <testcase name="reportsProgressPerBatch()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.011"/>
+  <testcase name="endToEndTranslationPreservesKeysAndPlaceholders()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.008"/>
+  <testcase name="pauseHaltsBetweenBatchesAndResumeContinues()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="1.021"/>
+  <testcase name="forceRetranslatesNonManualKeysAndProtectsManualLocked()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.01"/>
+  <testcase name="batchProgressCarriesNamespaceAndBatchTranslationsForPerBatchPersistence()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.012"/>
+  <testcase name="retriesOnFailureThenSucceeds()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.213"/>
+  <testcase name="cancelPersistsForQueuedRequestAndResetAllowsNewRun()" classname="com.aimodlocalizer.ai.TranslationManagerTest" time="0.71"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

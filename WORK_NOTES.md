@@ -217,3 +217,16 @@
 - **范围**：P1–P8 + M1–M9（P7 改为本机 DPAPI 持久化；P5 输入即权威口径）。新增 main 9 个类、client 3 个类、测试 8 个类；改 149 → 209 测试全绿（208 passed + 1 skipped DeepSeekE2ETest，0 failed）；build 成功；runClient 冒烟 EXIT=0（含启动自动化日志与 6 张截图，见 docs/evidence/phase5）。
 - **关键设计**：`EffectiveTranslations` 有效翻译口径（human > jar > generated）不改 Phase 1 扫描语义；`IncrementalPlanner` 只收 pending ∪ modified、排除人工/jar 保护键；`AutomationOrchestrator` 纯逻辑 DI（无花费动作自动做、三模式分流、决策去重、sessionSkipped 仅内存）；`TranslationManager.BatchProgress` 带 namespace + 每批译文实现每批落盘；`ResourcePackGenerator/PackPublisher` 改为声明即权威 + keepPrevious 坏输入保护 + 单飞 RERUN 补发。
 - **遗留**：见 docs/evidence/phase5/README.md 第 4 节。
+
+
+## 2026-12-16 - Phase 5d 返工（独立审查后修复）
+
+- **阻断 R1**：ASK 默认在真实启动路径从不弹询问 → `AimlGuiClient` 引入 `PendingPrompt` 挂起 + 通用 `ClientTick` 在 TitleScreen/空屏/ModManagement（且无加载覆盖层/无翻译队列）补弹并 `markPromptDelivered`；编排器不再为未交付的挂起询问登记去重。干净 run 冒烟：`automation | pending prompt delivered at TitleScreen (mods=5)` + 自动弹屏截图 `docs/evidence/phase5/screenshots/2026-12-16_01.02.42.png`。
+- **Y1**：`ModFilters` 排除内置（metadataType=builtin / minecraft/java/fabricloader）与受保护命名空间（minecraft/java/fabricloader）；（clean run 候选 6→5，不含 minecraft）。
+- **Y2**：`EffectiveTranslations.globalEnKeys(scan)` 全局英文键并集用于 stale 判定；清理钩子 3 参传全局并集，共享 namespace 不误删他 Mod 机译。
+- **Y3**：`zh_cn.ai.meta.json` sidecar（key→英文 sourceHash）+ `IncrementalPlanner` meta 判定，modified 键已对应当前英文不再重复请求；coordinator 3 参 sink 每批/收尾写 meta。
+- **Y4**：`ScanAnalysis` 后台预计算（读输入/SHA-256/diff/有效翻译/planned），`AimlGuiClient` 缓存 `lastAnalysis`，UI/提交只读缓存；日志 `aiml-gui-worker scan analysis` 为证。
+- **Y5**：`AiTranslationStore` namespace 文件锁 + UUID tmp；`ModStateStore` 旧时间戳快照忽略；队列忙时扫描延后评估且编排器延后清理/静默归档；并发测试通过。
+- **Y6**：重新检查忙碌文案→完成回调重建详情/列表并提示完成。
+- **J**：通知空格、死表达式/死参数/死方法清理、无 Key 文案、详情首行省略、证据 README 按最终干净 run 重写。
+- **测试**：209 → 225（224 passed + 1 skipped DeepSeekE2ETest，0 failed）；build 成功；build+test+clean runClient 全绿（EXIT=0，7 张截图）。详见 docs/evidence/phase5/README.md 第 3 节。

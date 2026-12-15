@@ -40,7 +40,13 @@ public class IgnoredModsScreen extends Screen {
 	protected void init() {
 		addRenderableWidget(Button.builder(Component.literal("返回"), b -> onClose())
 				.bounds(width - 60, 8, 52, 20).build());
-		addRenderableWidget(Button.builder(Component.literal("全部重新检查"), b -> AimlGuiClient.rescanAndRunAutomation())
+		addRenderableWidget(Button.builder(Component.literal("全部重新检查"), b -> AimlGuiClient.rescanAndRunAutomation(
+						"正在重新检查…", () -> {
+							if (minecraft.gui.screen() == this) {
+								rebuildList();
+								AimlGuiClient.guiState().setMessage("全部重新检查完成（不解除忽略状态）");
+							}
+						}))
 				.bounds(8, 8, 100, 20).build());
 		this.list = new IgnoreList(minecraft, width, height, 34, 24);
 		rebuildList();
@@ -186,9 +192,15 @@ public class IgnoredModsScreen extends Screen {
 
 		private Runnable recheck(Row row) {
 			return () -> {
-				// P4：只重新检查该 Mod，不解除忽略：走后台重扫 + 同一自动化评估（被忽略的 Mod 在编排器中仍被跳过）
-				AimlGuiClient.rescanAndRunAutomation();
-				AimlGuiClient.guiState().setMessage("重新检查 " + row.modId() + " 完成（不解除忽略状态）");
+				// P4/Y6：先显示「正在重新检查…」，后台重扫+评估完成后回调重建列表并显示完成提示（被忽略 Mod 仍被编排器跳过，不解除忽略）
+				final String checkedId = row.modId();
+				AimlGuiClient.rescanAndRunAutomation("正在重新检查 " + checkedId + "…", () -> {
+					Minecraft mc = Minecraft.getInstance();
+					if (mc.gui.screen() == IgnoredModsScreen.this) {
+						rebuildList();
+						AimlGuiClient.guiState().setMessage("重新检查完成 " + checkedId + "（不解除忽略状态）");
+					}
+				});
 			};
 		}
 	}

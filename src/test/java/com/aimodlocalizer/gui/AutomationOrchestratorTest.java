@@ -5,8 +5,11 @@ import com.aimodlocalizer.gui.ModDiffs.ModDiff;
 import com.aimodlocalizer.pack.NamespaceTranslations;
 import com.aimodlocalizer.pack.TranslationInputLoader.LoadResult;
 import com.aimodlocalizer.scanner.model.ModInfo;
+import com.aimodlocalizer.scanner.model.NamespaceInfo;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -275,5 +278,121 @@ class AutomationOrchestratorTest {
 		assertEquals(AutomationMode.AUTO_TRANSLATE, AutomationMode.parse("auto_translate"));
 		assertEquals(AutomationMode.NOTIFY_ONLY, AutomationMode.parse(" NOTIFY_ONLY "));
 		assertEquals("每次询问", AutomationMode.ASK.label());
+	}
+
+	// ------------------------------------------------------------------
+	// Phase 5d：R1 挂起询问不被去重吞掉 / Y1 内置排除 / Y2 全局清理 / Y5 队列忙延后
+	// ------------------------------------------------------------------
+
+	private static ModInfo builtinMod(String id, String version, NamespaceInfo... ns) {
+		ModInfo base = TestMods.mod(id, version, ns);
+		return new ModInfo(base.id(), base.name(), base.version(), "builtin", base.environment(), base.description(),
+				base.license(), base.authors(), base.iconPath(), base.originKind(), base.containingModId(),
+				base.rootPaths(), base.namespaces(), base.englishKeyCount(), base.translatedKeyCount(),
+				base.untranslatedKeyCount(), base.coverage(), base.status(), base.issues());
+	}
+
+	@Test
+	void deferredAskPromptIsNotConsumedByDedupeUntilActuallyDelivered() {
+		// R1：先 canPromptNow=false（挂起场景），之后进标题界面 canPromptNow=true 必须仍能弹；markPromptDelivered 后才去重
+		AutomationOrchestrator orch = new AutomationOrchestrator(IgnoreStore.inMemory(), ModStateStore.inMemory(), (m, e) -> 0, null);
+		ModInfo mod = TestMods.mod("newmod", "1.0", TestMods.ns("newmod", TestMods.en("k1", "One")));
+		Decision deferred = orch.evaluate(TestMods.scan(mod), EMPTY, AutomationMode.ASK, true, false, false, 10L);
+		assertFalse(deferred.prompt());
+		assertTrue(deferred.notifyOnly());
+		assertFalse(deferred.candidates().isEmpty());
+
+		// 尚未交付（客户端挂起中）→ 再次评估 canPromptNow=true 应能弹（旧实现因提前加入 seenDecisionIds 被去重吞掉）
+		Decision delivered = orch.evaluate(TestMods.scan(mod), EMPTY, AutomationMode.ASK, true, false, true, 20L);
+		assertTrue(delivered.prompt(), "挂起询问不得占用去重，进入标题后应可弹出");
+		assertEquals(deferred.id(), delivered.id());
+		// 已弹过 → 再去重
+		Decision again = orch.evaluate(TestMods.scan(mod), EMPTY, AutomationMode.ASK, true, false, true, 30L);
+		assertFalse(again.prompt());
+		assertFalse(again.notifyOnly());
+		// 也可通过 markPromptDelivered 显式登记（客户端挂起补弹路径）
+		AutomationOrchestrator orch2 = new AutomationOrchestrator(IgnoreStore.inMemory(), ModStateStore.inMemory(), (m, e) -> 0, null);
+		Decision d1 = orch2.evaluate(TestMods.scan(mod), EMPTY, AutomationMode.ASK, true, false, false, 10L);
+		orch2.markPromptDelivered(d1.id());
+		assertFalse(orch2.evaluate(TestMods.scan(mod), EMPTY, AutomationMode.ASK, true, false, true, 20L).prompt());
+	}
+
+	@Test
+	void builtinModsAreExcludedFromCandidatesNoticesAndState(@TempDir java.nio.file.Path dir) {
+		ModStateStore state = ModStateStore.inMemory();
+		ModInfo mc = builtinMod("minecraft", "26.4", TestMods.ns("minecraft", TestMods.en("block.stone", "Stone")));
+		ModInfo fabric = TestMods.mod("newmod", "1.0", TestMods.ns("newmod", TestMods.en("k1", "One")));
+		AutomationOrchestrator orch = new AutomationOrchestrator(IgnoreStore.inMemory(), state, (m, e) -> 0, null);
+		Decision d = orch.evaluate(TestMods.scan(mc, fabric), EMPTY, AutomationMode.ASK, true, false, true, 10L);
+		assertEquals(1, d.candidates().size(), "只应有 fabric 新 Mod，minecraft 内置不算候选");
+		assertEquals("newmod", d.candidates().get(0).modId());
+		assertFalse(d.notices().stream().anyMatch(n -> n.contains("minecraft")), d.notices().toString());
+		assertTrue(state.get("minecraft").isEmpty(), "内置 Mod 不写状态档案");
+		assertFalse(d.noticeMessage().contains("minecraft"), d.noticeMessage());
+	}
+
+	@Test
+	void sharedNamespaceCleanupUsesGlobalUnionAndDoesNotDeleteOtherModKeys(@TempDir java.nio.file.Path dir) throws Exception {
+		ModStateStore state = ModStateStore.inMemory();
+		// 基线：moda 在 shared 有 a1、a2；modb 在 shared 有 b1（不建 modb 基线也不影响）
+		ModInfo oldA = TestMods.mod("moda", "1.0", TestMods.ns("shared", TestMods.en("a1", "A1"), TestMods.en("a2", "A2")));
+		markBaseline(state, oldA, 10L);
+		ModInfo newA = TestMods.mod("moda", "1.0", TestMods.ns("shared", TestMods.en("a1", "A1"))); // 删 a2
+		ModInfo modB = TestMods.mod("modb", "1.0", TestMods.ns("shared", TestMods.en("b1", "B1")));
+		LoadResult lr = loaded("shared", Map.of(), Map.of("a1", "A译", "a2", "A2旧译", "b1", "B译"));
+		AiTranslationStore store = new AiTranslationStore(dir);
+		Map<String, String> ai = new LinkedHashMap<>();
+		ai.put("a1", "A译");
+		ai.put("a2", "A2旧译");
+		ai.put("b1", "B译");
+		store.mergeAndWrite("shared", ai, Map.of());
+
+		Map<String, java.util.Set<String>> global = EffectiveTranslations.globalEnKeys(TestMods.scan(newA, modB));
+		assertEquals(java.util.Set.of("a1", "b1"), global.get("shared"));
+		AutomationOrchestrator orch = new AutomationOrchestrator(IgnoreStore.inMemory(), state,
+				(mod, eff) -> {
+					// 验证编排器把「全局英文键并集」传给 cleaner（Y2）
+					for (String ns : new String[]{"shared"}) {
+						try {
+							return store.retainKeys(ns, global.get(ns)).size();
+						} catch (java.io.IOException e) {
+							throw new RuntimeException(e);
+						}
+					}
+					return 0;
+				}, null);
+		Decision d = orch.evaluate(TestMods.scan(newA, modB), lr, AutomationMode.ASK, true, false, true, 20L);
+		assertEquals(1, d.removedFromAi(), "只应移除 moda 删除的 a2，不能误删 modb 的 b1");
+		Map<String, String> remaining = AiTranslationStore.readExisting(dir.resolve("shared").resolve(AiTranslationStore.AI_FILE));
+		assertEquals("A译", remaining.get("a1"));
+		assertEquals("B译", remaining.get("b1"), "同 namespace 其他 Mod 的机译必须保留");
+		assertFalse(remaining.containsKey("a2"));
+		assertTrue(d.staleHumanKeys().isEmpty());
+	}
+
+	@Test
+	void cleanupAndSilentArchiveAreDeferredWhileTranslationQueueIsActive(@TempDir java.nio.file.Path dir) {
+		ModStateStore state = ModStateStore.inMemory();
+		ModInfo old = TestMods.mod("m", "1.0", TestMods.ns("m", TestMods.en("k1", "One"), TestMods.en("k2", "Two")));
+		markBaseline(state, old, 10L);
+		ModInfo upd = TestMods.mod("m", "1.0", TestMods.ns("m", TestMods.en("k1", "One"))); // 仅删除
+		LoadResult lr = loaded("m", Map.of(), Map.of("k1", "一", "k2", "二"));
+		AtomicInteger cleaned = new AtomicInteger();
+		AutomationOrchestrator orch = new AutomationOrchestrator(IgnoreStore.inMemory(), state,
+				(mod, eff) -> { cleaned.incrementAndGet(); return 1; }, null);
+		// 队列忙：不清理、不归档（不 markDone）
+		Decision busy = orch.evaluate(TestMods.scan(upd), lr, AutomationMode.ASK, true, true, true, 20L);
+		assertEquals(0, cleaned.get(), "翻译队列运行期间不得并发清理");
+		assertEquals(0, busy.removedFromAi());
+		assertTrue(busy.silentCleaned().isEmpty());
+		assertTrue(busy.notices().stream().anyMatch(n -> n.contains("延后")), busy.notices().toString());
+		assertEquals("1.0", state.get("m").orElseThrow().version());
+		assertTrue(state.get("m").orElseThrow().namespaces().get("m").keyHashes().containsKey("k2"), "延后时基线尚未推进");
+
+		// 队列空闲后重新评估：正常清理并归档
+		Decision idle = orch.evaluate(TestMods.scan(upd), lr, AutomationMode.ASK, true, false, true, 30L);
+		assertEquals(1, cleaned.get());
+		assertEquals(1, idle.removedFromAi());
+		assertFalse(state.get("m").orElseThrow().namespaces().get("m").keyHashes().containsKey("k2"), "清理后基线更新为不含已删键");
 	}
 }

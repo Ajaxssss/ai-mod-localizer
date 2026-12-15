@@ -34,7 +34,7 @@ public class ModDetailScreen extends Screen {
 	private DetailList list;
 
 	public ModDetailScreen(Screen parent, ModInfo mod) {
-		this(parent, mod, AimlGuiClient.modDiffOf(mod), AimlGuiClient.effectiveMap(AimlGuiClient.scanResult()).get(mod.id()));
+		this(parent, mod, AimlGuiClient.modDiffOf(mod), AimlGuiClient.effectiveOf(mod));
 	}
 
 	public ModDetailScreen(Screen parent, ModInfo mod, ModDiff diff, ModEffective eff) {
@@ -90,9 +90,14 @@ public class ModDetailScreen extends Screen {
 	}
 
 	private void recheck() {
-		// P4：重新检查只重跑扫描 + 自动化评估，不解除忽略（若当前被忽略，编排器会跳过它，仅刷新数据）
-		AimlGuiClient.rescanAndRunAutomation();
-		AimlGuiClient.guiState().setMessage("已重新检查 " + mod.name() + "（不解除忽略状态）");
+		// P4/Y6：先显示「正在重新检查…」，后台重扫+评估完成后回调用最新缓存重建本详情页并显示完成提示（不解除忽略）
+		AimlGuiClient.rescanAndRunAutomation("正在重新检查 " + mod.name() + "…", () -> {
+			Minecraft mc = Minecraft.getInstance();
+			if (mc.gui.screen() == this) {
+				mc.gui.setScreen(new ModDetailScreen(parent, mod));
+				AimlGuiClient.guiState().setMessage("重新检查完成 " + mod.name() + "（不解除忽略状态）");
+			}
+		});
 	}
 
 	private void toggleIgnore() {
@@ -106,7 +111,7 @@ public class ModDetailScreen extends Screen {
 		}
 		Minecraft mc = Minecraft.getInstance();
 		ModDetailScreen fresh = new ModDetailScreen(parent, mod, AimlGuiClient.modDiffOf(mod),
-				AimlGuiClient.effectiveMap(AimlGuiClient.scanResult()).get(mod.id()));
+				AimlGuiClient.effectiveOf(mod));
 		mc.gui.setScreen(fresh);
 		AimlGuiClient.guiState().setMessage(ignored ? "已取消忽略 " + mod.name() : "已永久忽略 " + mod.name());
 	}
@@ -216,7 +221,10 @@ public class ModDetailScreen extends Screen {
 
 		@Override
 		public void extractContent(GuiGraphicsExtractor g, boolean hovered) {
-			g.text(Minecraft.getInstance().font, text, getContentX(), getContentY(), color);
+			net.minecraft.client.gui.Font font = Minecraft.getInstance().font;
+			// J1：详情行超长时按可用宽度以「…」截断，避免超出窗口右侧
+			String shown = ModListEntry.trimWithEllipsis(font, text, Math.max(40, getContentRight() - getContentX() - 4));
+			g.text(font, shown, getContentX(), getContentY(), color);
 		}
 	}
 

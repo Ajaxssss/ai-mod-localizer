@@ -4,6 +4,7 @@ import com.aimodlocalizer.gui.AutomationOrchestrator;
 import com.aimodlocalizer.gui.EffectiveTranslations;
 import com.aimodlocalizer.gui.GuiState;
 import com.aimodlocalizer.gui.ModDiffs;
+import com.aimodlocalizer.gui.ScanAnalysis;
 import com.aimodlocalizer.scanner.model.ModInfo;
 import com.aimodlocalizer.scanner.model.ScanResult;
 import net.minecraft.client.Minecraft;
@@ -34,29 +35,23 @@ public class ModManagementScreen extends Screen {
 	private final Screen parent;
 	private ModSelectionList list;
 	private ScanResult scanResult;
-	private ScanResult lastBuiltScan;
-	private final Map<String, ModDiffs.ModDiff> diffs = new HashMap<>();
-	private final Map<String, EffectiveTranslations.ModEffective> effective = new HashMap<>();
+	private ScanAnalysis lastAnalysis;
 
 	public ModManagementScreen(Screen parent) {
 		super(Component.literal("AI Mod Localizer"));
 		this.parent = parent;
+		// Y4：本界面只读 AimlGuiClient 后台预计算的缓存（ScanAnalysis），渲染线程不读文件/不算哈希
 		this.scanResult = AimlGuiClient.scanResult();
-		refreshDerived();
+		this.lastAnalysis = AimlGuiClient.currentAnalysis();
 	}
 
-	private void refreshDerived() {
-		diffs.clear();
-		effective.clear();
-		if (scanResult != null && scanResult.mods() != null) {
-			effective.putAll(AimlGuiClient.effectiveMap(scanResult));
-			for (ModInfo mod : scanResult.mods()) {
-				if (mod != null) {
-					diffs.put(mod.id(), AimlGuiClient.modDiffOf(mod));
-				}
-			}
+	/** 扫描/自动化在后台完成并应用后由客户端调用（或 tick 发现缓存变化时）：仅用缓存刷新列表。 */
+	public void refreshFromClient() {
+		this.scanResult = AimlGuiClient.scanResult();
+		this.lastAnalysis = AimlGuiClient.currentAnalysis();
+		if (list != null) {
+			rebuildList();
 		}
-		lastBuiltScan = scanResult;
 	}
 
 	@Override
@@ -92,11 +87,11 @@ public class ModManagementScreen extends Screen {
 		if (AimlGuiClient.guiState().isScanning()) {
 			return;
 		}
-		ScanResult latest = AimlGuiClient.scanResult();
-		if (latest != null && latest != lastBuiltScan) {
-			// 后台扫描完成（例如从别处触发）→ 刷新当前列表与缓存
-			scanResult = latest;
-			refreshDerived();
+		ScanAnalysis latest = AimlGuiClient.currentAnalysis();
+		if (latest != null && latest != lastAnalysis) {
+			// 后台扫描/评估完成（例如从别处触发）→ 仅用新缓存刷新列表
+			lastAnalysis = latest;
+			scanResult = latest.scan();
 			rebuildList();
 		}
 	}
@@ -188,18 +183,19 @@ public class ModManagementScreen extends Screen {
 		AimlGuiClient.ignoreStore().unignore(mod.id());
 		AimlGuiClient.orchestrator().clearSessionSkipped(mod.id());
 		AimlGuiClient.guiState().setMessage("已取消忽略 " + mod.name());
-		diffs.put(mod.id(), AimlGuiClient.modDiffOf(mod));
 		rebuildList();
 	}
 
 	void openDetail(ModInfo mod) {
-		AimlGuiClient.switchScreen(new ModDetailScreen(this, mod, diffs.get(mod.id()), effective.get(mod.id())));
+		ScanAnalysis a = AimlGuiClient.currentAnalysis();
+		AimlGuiClient.switchScreen(new ModDetailScreen(this, mod,
+				a == null ? null : a.diff(mod), a == null ? null : a.effective(mod)));
 	}
 
-	/** 某 Mod 的当前 diff 快照（供界面读取）。 */
+	/** 某 Mod 的当前 diff 快照（仅读后台缓存；无缓存返回 null，由调用方兜底）。 */
 	ModDiffs.ModDiff diffOf(ModInfo mod) {
-		ModDiffs.ModDiff d = diffs.get(mod.id());
-		return d != null ? d : AimlGuiClient.modDiffOf(mod);
+		ScanAnalysis a = lastAnalysis != null ? lastAnalysis : AimlGuiClient.currentAnalysis();
+		return a == null ? null : a.diff(mod);
 	}
 
 	// ------------------------------------------------------------------
@@ -232,6 +228,7 @@ public class ModManagementScreen extends Screen {
 
 	private void rebuildList() {
 		List<ModListEntry> entries = new ArrayList<>();
+		ScanAnalysis a = lastAnalysis != null ? lastAnalysis : AimlGuiClient.currentAnalysis();
 		if (scanResult != null && scanResult.mods() != null) {
 			for (ModInfo mod : scanResult.mods()) {
 				if (mod == null) {
@@ -239,10 +236,12 @@ public class ModManagementScreen extends Screen {
 				}
 				boolean ignored = isIgnored(mod.id());
 				boolean skipped = isSessionSkipped(mod.id());
-				EffectiveTranslations.ModEffective eff = effective.get(mod.id());
+				ScanAnalysis.ModAnalysis ma = a == null ? null : a.of(mod.id());
+				ModDiffs.ModDiff diff = ma == null ? null : ma.diff();
+				EffectiveTranslations.ModEffective eff = ma == null ? null : ma.effective();
 				double coverage = eff == null ? mod.coverage() : eff.coverage();
 				int pending = eff == null ? mod.untranslatedKeyCount() : eff.pendingCount();
-				entries.add(new ModListEntry(this, mod, diffs.get(mod.id()), ignored, skipped, coverage, pending));
+				entries.add(new ModListEntry(this, mod, diff, ignored, skipped, coverage, pending));
 			}
 		}
 		list.replaceEntries(entries);
