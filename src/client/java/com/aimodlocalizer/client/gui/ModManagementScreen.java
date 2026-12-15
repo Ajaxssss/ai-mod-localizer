@@ -77,10 +77,32 @@ public class ModManagementScreen extends AimlScreen {
 		addRenderableWidget(list);
 	}
 
+	/**
+	 * 窗口缩放 / 从其它屏「返回」时由 {@code Screen.init(width,height)} 调用（已初始化过的屏走本方法而非 init）。
+	 *
+	 * <p>26.4 注意：{@code AbstractSelectionList.updateSizeAndPosition(width, height, y)} 是 3 参重载（内部转 4 参 (w,h,0,y)）；
+	 * 绝不能写成 4 参 {@code (width, height, 54, height)}——那会被解释为 {@code (width, height, x, y)} → {@code setPosition(54, height)}
+	 * 把列表移到屏幕底部之外，返回后列表不可见。顶栏 4 个按钮按新宽度同步重新定位。</p>
+	 */
 	@Override
 	protected void repositionElements() {
 		if (list != null) {
-			list.updateSizeAndPosition(width, height, 54, height);
+			list.updateSizeAndPosition(width, height, 54);
+		}
+		// 顶栏按钮与 init() 中保持同样的锚点（左侧 1 个固定 x=8，右侧 3 个按 width 右对齐）
+		int bw = 62;
+		int bh = 20;
+		int gap = 6;
+		int top = 17;
+		int[] xs = {8, width - (bw * 3 + gap * 2) - 8, width - (bw * 2 + gap) - 8, width - bw - 8};
+		int idx = 0;
+		for (var child : children()) {
+			if (child instanceof Button b && idx < xs.length && b.getY() == top) {
+				b.setX(xs[idx]);
+				b.setWidth(bw);
+				b.setHeight(bh);
+				idx++;
+			}
 		}
 	}
 
@@ -198,6 +220,24 @@ public class ModManagementScreen extends AimlScreen {
 	ModDiffs.ModDiff diffOf(ModInfo mod) {
 		ScanAnalysis a = lastAnalysis != null ? lastAnalysis : AimlGuiClient.currentAnalysis();
 		return a == null ? null : a.diff(mod);
+	}
+
+	/** 冒烟/诊断用：窗口可见区域内（列表顶 ≤ 屏幕中部且列表 y 合理）当前可见的列表行数（0 表示列表被移出屏幕或为空）。 */
+	public int countVisibleListRows() {
+		if (list == null) {
+			return 0;
+		}
+		int total = list.children().size();
+		if (total == 0) {
+			return 0;
+		}
+		int rows = 0;
+		for (ModListEntry e : list.children()) {
+			if (e != null && e.getContentY() >= 0 && e.getContentY() < height) {
+				rows++;
+			}
+		}
+		return rows;
 	}
 
 	// ------------------------------------------------------------------

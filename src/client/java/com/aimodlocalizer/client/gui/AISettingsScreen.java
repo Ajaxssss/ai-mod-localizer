@@ -50,11 +50,11 @@ public class AISettingsScreen extends AimlScreen {
 	private static final int INPUT_X = 140;
 	private static final int INPUT_W = 200;
 	private static final int INPUT_H = 20;
-	private static final int ROW_COUNT = 9;
+	private static final int ROW_COUNT = 10;
 	private static final int SCROLLBAR_HIT = 12;
 	private static final String[] LABELS = {
 			"Provider", "Base URL", "API Key", "Model ID", "Temperature", "Batch Size", "Timeout(s)", "Retry Count",
-			"自动化模式"
+			"自动化模式", "并发请求数"
 	};
 
 	private final Screen parent;
@@ -67,6 +67,7 @@ public class AISettingsScreen extends AimlScreen {
 	private EditBox timeoutBox;
 	private EditBox retryBox;
 	private CycleButton<AutomationMode> automationButton;
+	private EditBox concurrencyBox;
 
 	private final List<AbstractWidget> scrollWidgets = new ArrayList<>();
 	private final List<Integer> scrollBaseY = new ArrayList<>();
@@ -166,6 +167,12 @@ public class AISettingsScreen extends AimlScreen {
 				});
 		automationButton.setValue(s.automationMode() == null ? AutomationMode.ASK : s.automationMode());
 		addScrollable(automationButton, 8);
+
+		// 批次并发度（1..8；默认 3）：同一命名空间内同时在途的批次数，越高越快但越容易触发服务商限流
+		concurrencyBox = new EditBox(font, 0, 0, INPUT_W, INPUT_H, Component.literal("并发请求数"));
+		concurrencyBox.setMaxLength(2);
+		concurrencyBox.setValue(String.valueOf(s.concurrency()));
+		addScrollable(concurrencyBox, 9);
 
 		int bw = 60;
 		int bh = 20;
@@ -300,6 +307,7 @@ public class AISettingsScreen extends AimlScreen {
 		AiSettingsForm.Parsed p = AiSettingsForm.parse(
 				baseUrlBox.getValue(), modelBox.getValue(), temperatureSlider.temperature(),
 				batchBox.getValue(), timeoutBox.getValue(), retryBox.getValue(),
+				concurrencyBox == null ? null : concurrencyBox.getValue(),
 				prev.baseUrl(), prev.model());
 		if (!p.ok()) {
 			AimlGuiClient.guiState().setError(prefix + p.errorText());
@@ -326,7 +334,7 @@ public class AISettingsScreen extends AimlScreen {
 		}
 		// p.ok() 保证所有字段合法，构造 AIConfig 不会抛异常
 		AIConfig cfg = new AIConfig(AIProviderType.OPENAI, p.baseUrl(), key, p.model(), p.temperature(),
-				4096, p.timeoutSeconds(), p.maxRetries(), p.batchSize());
+				4096, p.timeoutSeconds(), p.maxRetries(), p.batchSize(), p.concurrency());
 		OpenAICompatibleProvider provider = new OpenAICompatibleProvider(cfg.baseUrl(), cfg.apiKey());
 		testingConnection = true;
 		if (testButton != null) {
@@ -372,7 +380,7 @@ public class AISettingsScreen extends AimlScreen {
 				: (automationButton.getValue() == null ? AutomationMode.ASK : automationButton.getValue());
 		AiSettingsStore.Settings s = new AiSettingsStore.Settings(AiSettingsStore.PROVIDER_OPENAI,
 				p.baseUrl(), p.model(), p.temperature(), prev.maxTokens(), p.timeoutSeconds(), p.maxRetries(),
-				p.batchSize(), mode);
+				p.batchSize(), mode, p.concurrency());
 		AimlGuiClient.settingsStore().save(s);
 
 		String key = apiKeyBox.getValue();

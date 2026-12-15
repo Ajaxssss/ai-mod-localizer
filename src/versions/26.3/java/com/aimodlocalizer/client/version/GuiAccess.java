@@ -19,4 +19,12 @@ public final class GuiAccess {
 			return false;
 		}
 	}
+
+	/**
+	 * 版本兼容（冒烟用）：模拟按下 ESC。26.3/26.2 的 {@code KeyEvent} 为 3 参 (key, keycode, modifiers)；
+	 * {@code InputWithModifiers.isEscape()} 判 {@code input()==41}（InputConstants.KEY_ESCAPE）。
+	 */
+	public static boolean pressEscape(Screen screen) {
+		return screen.keyPressed(new net.minecraft.client.input.KeyEvent(41, 41, 0));
+	}
 }

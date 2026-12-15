@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aimodlocalizer.ai.AIConfigTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-15T19:02:21.169Z" hostname="QROYS" time="0.047">
+  <properties/>
+  <testcase name="toStringRedactsApiKey()" classname="com.aimodlocalizer.ai.AIConfigTest" time="0.024"/>
+  <testcase name="defaultsPopulateSaneValuesAndNormalizeBaseUrl()" classname="com.aimodlocalizer.ai.AIConfigTest" time="0.006"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

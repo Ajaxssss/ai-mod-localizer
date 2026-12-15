@@ -58,10 +58,28 @@ public class IgnoredModsScreen extends AimlScreen {
 		addRenderableWidget(list);
 	}
 
+	/**
+	 * 窗口缩放时重新布局。26.4 必须用 3 参 {@code updateSizeAndPosition(width, height, y)}（旧 4 参会被解释为 (w,h,x,y) 把列表移出屏幕）；
+	 * 「返回」「全部重新检查」两个按钮按新宽度重新定位。
+	 */
 	@Override
 	protected void repositionElements() {
 		if (list != null) {
-			list.updateSizeAndPosition(width, height, 34, height);
+			list.updateSizeAndPosition(width, height, 34);
+		}
+		int idx = 0;
+		for (var child : children()) {
+			if (child instanceof Button b && b.getY() == 8) {
+				if (idx == 0) {
+					b.setX(width - 60);
+					b.setWidth(52);
+				} else if (idx == 1) {
+					b.setX(8);
+					b.setWidth(100);
+				}
+				b.setHeight(20);
+				idx++;
+			}
 		}
 	}
 

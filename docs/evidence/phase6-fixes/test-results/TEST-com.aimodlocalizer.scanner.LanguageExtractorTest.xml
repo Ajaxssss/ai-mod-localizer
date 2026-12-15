@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aimodlocalizer.scanner.LanguageExtractorTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-15T19:00:54.396Z" hostname="QROYS" time="0.537">
+  <properties/>
+  <testcase name="mergesLanguageFilesForSameNamespaceAcrossRoots(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.066"/>
+  <testcase name="scansAllNamespacesInDirectoryRoot(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.054"/>
+  <testcase name="corruptChineseJsonRecordsIssueAndKeepsOtherNamespaces(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.036"/>
+  <testcase name="readsFromZipFileSystemRootWithoutModifyingJar(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.06"/>
+  <testcase name="emptyOrNullRootsProduceEmptyResult()" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.001"/>
+  <testcase name="nonUtf8FilesRecordIssueAndAreSkipped(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.043"/>
+  <testcase name="handlesEmptyFilesAndChineseOnlyNamespace(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.055"/>
+  <testcase name="engineCatchesRuntimeExceptionThrownByExtractorPerMod(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.027"/>
+  <testcase name="flattensNestedObjectsAndReportsNonStringLeaves(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.026"/>
+  <testcase name="readsNestedJarExtractedByLoader(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.065"/>
+  <testcase name="singleModFailureIsIsolatedByScanEngine(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.049"/>
+  <testcase name="jsonWithNonObjectTopLevelIsReportedAndSkipped(Path)" classname="com.aimodlocalizer.scanner.LanguageExtractorTest" time="0.05"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

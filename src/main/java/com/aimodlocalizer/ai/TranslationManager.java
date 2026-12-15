@@ -17,6 +17,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 翻译编排器：批量翻译、分批、异步执行、队列化、取消、失败重试、超时、限流、进度回调。
@@ -25,7 +26,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <ul>
  *   <li><b>绝不在 Minecraft 主线程上做网络 IO</b>：{@link #translate} 立即返回 {@link CompletableFuture}，
  *       实际工作在 JDK {@code Executors} 创建的 <b>daemon 单线程池</b>里串行执行（队列化）；</li>
- *   <li><b>分批</b>：把待译条目按 {@link AIConfig#batchSize()} 切分，逐批调用 {@link AIProvider}；</li>
+ *   <li><b>分批 + 批次并发</b>：把待译条目按 {@link AIConfig#batchSize()} 切分，按 {@link AIConfig#concurrency()}
+ *       （默认 3，1..8）在同一命名空间内<b>并发</b>调用 {@link AIProvider}（{@code concurrency=1} 时退化为严格串行）；
+ *       并发下 {@code BatchProgress} 仍为每批完成发一次，{@code batchIndex} 为已完成批次数（1..batchCount，单调）；</li>
  *   <li><b>缓存</b>：先查 {@link TranslationCache} 跳过已翻译/手工锁定条目，成功后再写回缓存；</li>
  *   <li><b>重试/校验</b>：每个批次调用 {@link TranslationValidator} 校验，失败按 {@link AIConfig#maxRetries()}
  *       重试，连续失败记错误但绝不覆盖既有官方/人工译文（缓存层有手工锁保护）；</li>
@@ -254,9 +257,10 @@ public final class TranslationManager implements AutoCloseable {
 		String promptVersion = PromptRules.PROMPT_VERSION;
 		String modId = request.modId() == null ? "" : request.modId();
 		String namespace = request.namespace() == null ? "" : request.namespace();
-		List<String> errors = new ArrayList<>();
+		// 并发路径下多批会同时写错误列表 / 结果表 → 线程安全容器
+		List<String> errors = Collections.synchronizedList(new ArrayList<>());
 
-		Map<String, String> output = new LinkedHashMap<>();
+		Map<String, String> outputMap = new ConcurrentHashMap<>();
 		int cachedCount = 0;
 		List<String> pendingKeys = new ArrayList<>();
 		for (Map.Entry<String, String> entry : input.entrySet()) {
@@ -266,7 +270,7 @@ public final class TranslationManager implements AutoCloseable {
 			if (!force || manual) {
 				java.util.Optional<String> hit = cache.get(modId, namespace, key, value, targetLang, model, promptVersion);
 				if (hit.isPresent()) {
-					output.put(key, hit.get());
+					outputMap.put(key, hit.get());
 					cachedCount++;
 					continue;
 				}
@@ -275,46 +279,135 @@ public final class TranslationManager implements AutoCloseable {
 			pendingKeys.add(key);
 		}
 
-		int total = input.size();
-		int aiCount = 0;
-		int failedCount = 0;
+		final int total = input.size();
+		final int cached = cachedCount;
+		final AtomicInteger aiCount = new AtomicInteger();
+		final AtomicInteger failedCount = new AtomicInteger();
 
 		List<List<String>> batches = partition(pendingKeys, config.batchSize());
-		int batchCount = batches.size();
-		int batchIndex = 0;
-		for (List<String> batchKeys : batches) {
-			if (cancelled.get()) {
-				break;
-			}
-			awaitIfPaused();
-			if (cancelled.get()) {
-				break;
-			}
-			batchIndex++;
-			Map<String, String> batch = new LinkedHashMap<>();
-			for (String key : batchKeys) {
-				batch.put(key, input.get(key));
-			}
-			Map<String, String> translated = translateBatchWithRetry(batch, request, targetLang, errors);
-			Map<String, String> batchTranslations = new LinkedHashMap<>();
-			for (String key : batchKeys) {
-				String value = translated.get(key);
-				if (value != null) {
-					output.put(key, value);
-					batchTranslations.put(key, value);
-					cache.put(modId, namespace, key, input.get(key), targetLang, model, promptVersion, value);
-					aiCount++;
-				} else {
-					failedCount++;
+		final int batchCount = batches.size();
+		final int concurrency = Math.max(AIConfig.MIN_CONCURRENCY, Math.min(AIConfig.MAX_CONCURRENCY, config.concurrency()));
+
+		if (concurrency <= 1 || batchCount <= 1) {
+			// 串行路径（并发度=1 或只有 1 批）：与旧行为完全一致
+			int batchIndex = 0;
+			for (List<String> batchKeys : batches) {
+				if (cancelled.get()) {
+					break;
 				}
+				awaitIfPaused();
+				if (cancelled.get()) {
+					break;
+				}
+				batchIndex++;
+				Map<String, String> batch = new LinkedHashMap<>();
+				for (String key : batchKeys) {
+					batch.put(key, input.get(key));
+				}
+				Map<String, String> translated = translateBatchWithRetry(batch, request, targetLang, errors);
+				Map<String, String> batchTranslations = new LinkedHashMap<>();
+				for (String key : batchKeys) {
+					String value = translated.get(key);
+					if (value != null) {
+						outputMap.put(key, value);
+						batchTranslations.put(key, value);
+						cache.put(modId, namespace, key, input.get(key), targetLang, model, promptVersion, value);
+						aiCount.incrementAndGet();
+					} else {
+						failedCount.incrementAndGet();
+					}
+				}
+				notifyProgress(cached + aiCount.get(), total, failedCount.get());
+				notifyBatch(new BatchProgress(modId, namespace, batchIndex, batchCount, cached + aiCount.get(), total,
+						failedCount.get(), batchTranslations));
 			}
-			notifyProgress(cachedCount + aiCount, total, failedCount);
-			notifyBatch(new BatchProgress(modId, namespace, batchIndex, batchCount, cachedCount + aiCount, total,
-					failedCount, batchTranslations));
+		} else {
+			// 并发路径：同一 namespace 内多批同时在途（上限 = concurrency），显著缩短多批翻译的总等待时间。
+			// 语义：提交每一批之前 awaitIfPaused()（暂停只在批间生效，不打断在途批次）；cancel 后不再提交新批并在途请求被 cancel。
+			int workers = Math.min(concurrency, batchCount);
+			ExecutorService pool = Executors.newFixedThreadPool(workers, r -> {
+				Thread t = new Thread(r, "aiml-ai-batch");
+				t.setDaemon(true);
+				return t;
+			});
+			java.util.concurrent.Semaphore permits = new java.util.concurrent.Semaphore(concurrency);
+			final AtomicInteger completedBatches = new AtomicInteger();
+			List<CompletableFuture<Void>> tasks = new ArrayList<>();
+			try {
+				for (List<String> batchKeys : batches) {
+					if (cancelled.get()) {
+						break;
+					}
+					awaitIfPaused();
+					if (cancelled.get()) {
+						break;
+					}
+					try {
+						permits.acquire(); // 背压：最多 concurrency 个批次同时在途
+					} catch (InterruptedException e) {
+						Thread.currentThread().interrupt();
+						break;
+					}
+					if (cancelled.get()) {
+						permits.release();
+						break;
+					}
+					Map<String, String> batch = new LinkedHashMap<>();
+					for (String key : batchKeys) {
+						batch.put(key, input.get(key));
+					}
+					final List<String> keysCopy = List.copyOf(batchKeys);
+					tasks.add(CompletableFuture.runAsync(() -> {
+						try {
+							Map<String, String> translated = translateBatchWithRetry(batch, request, targetLang, errors);
+							Map<String, String> batchTranslations = new LinkedHashMap<>();
+							for (String key : keysCopy) {
+								String value = translated.get(key);
+								if (value != null) {
+									outputMap.put(key, value);
+									batchTranslations.put(key, value);
+									cache.put(modId, namespace, key, input.get(key), targetLang, model, promptVersion, value);
+									aiCount.incrementAndGet();
+								} else {
+									failedCount.incrementAndGet();
+								}
+							}
+							int done = completedBatches.incrementAndGet();
+							int completedNow = cached + aiCount.get();
+							int failedNow = failedCount.get();
+							notifyProgress(completedNow, total, failedNow);
+							notifyBatch(new BatchProgress(modId, namespace, done, batchCount, completedNow, total,
+									failedNow, batchTranslations));
+						} catch (RuntimeException e) {
+							// 单个批次任务内部未预期异常不能拖垮其它在途批次
+							errors.add("批次执行异常: " + describe(e));
+							int done = completedBatches.incrementAndGet();
+							notifyBatch(new BatchProgress(modId, namespace, done, batchCount, cached + aiCount.get(), total,
+									failedCount.get(), Map.of()));
+						} finally {
+							permits.release();
+						}
+					}, pool));
+				}
+				if (!tasks.isEmpty()) {
+					CompletableFuture.allOf(tasks.toArray(new CompletableFuture[0])).join();
+				}
+			} finally {
+				pool.shutdown();
+			}
 		}
 
+		// 按输入顺序组装结果（并发下 outputMap 无序）
+		Map<String, String> output = new LinkedHashMap<>();
+		for (String key : input.keySet()) {
+			String value = outputMap.get(key);
+			if (value != null) {
+				output.put(key, value);
+			}
+		}
 		boolean wasCancelled = cancelled.get();
-		return new TranslateResult(output, total, cachedCount, aiCount, failedCount, wasCancelled, errors);
+		return new TranslateResult(output, total, cached, aiCount.get(), failedCount.get(), wasCancelled,
+				new ArrayList<>(errors));
 	}
 
 	private void notifyBatch(BatchProgress progress) {

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aimodlocalizer.gui.AutomationOrchestratorTest" tests="18" skipped="0" failures="0" errors="0" timestamp="2026-12-15T19:00:51.972Z" hostname="QROYS" time="0.065">
+  <properties/>
+  <testcase name="askModeDoesNotStealScreenAndFallsBackToBanner()" classname="com.aimodlocalizer.gui.AutomationOrchestratorTest" time="0.012"/>
+  <testcase name="cleanupAndSilentArchiveAreDeferredWhileTranslationQueueIsActive(Path)" classname="com.aimodlocalizer.gui.AutomationOrchestratorTest" time="0.007"/>
+  <testcase name="sharedNamespaceCleanupUsesGlobalUnionAndDoesNotDeleteOtherModKeys(Path)" classname="com.aimodlocalizer.gui.AutomationOrchestratorTest" time="0.019"/>
+  <testcase name="updatedModWithAddedModifiedRemovedGoesThroughModeAndReportsStaleHuman()" classname="com.aimodlocalizer.gui.AutomationOrchestratorTest" time="0.002"/>
+  <testcase name="autoTranslateFallsBackToNoticeWhenNoKeyOrQueueBusy()" classname="com.aimodlocalizer.gui.AutomationOrchestratorTest" time="0.001"/>
+  <testcase name="askModePromptsForNewUntranslatedModWhenScreenAllows()" classname="com.aimodlocalizer.gui.AutomationOrchestratorTest" time="0.0"/>
+  <testcase name="sessionSkipIsMemoryOnlyAndHonoredUntilCleared()" classname="com.aimodlocalizer.gui.AutomationOrchestratorTest" time="0.001"/>
+  <testcase name="notifyOnlyModeNeverPromptsOrAutoTranslates()" classname="com.aimodlocalizer.gui.AutomationOrchestratorTest" time="0.001"/>
+  <testcase name="versionOnlyBumpsBaselineWithLightNoticeAndNoAiOrPrompt()" classname="com.aimodlocalizer.gui.AutomationOrchestratorTest" time="0.001"/>
+  <testcase name="automationModeParseDefaultsToAsk()" classname="com.aimodlocalizer.gui.AutomationOrchestratorTest" time="0.0"/>
+  <testcase name="deferredAskPromptIsNotConsumedByDedupeUntilActuallyDelivered()" classname="com.aimodlocalizer.gui.AutomationOrchestratorTest" time="0.001"/>
+  <testcase name="updatedDeletionOnlySilentlyCleansStaleAiAndMarksDone()" classname="com.aimodlocalizer.gui.AutomationOrchestratorTest" time="0.002"/>
+  <testcase name="ignoredModsAreExcludedFromDiffAndCleanup()" classname="com.aimodlocalizer.gui.AutomationOrchestratorTest" time="0.002"/>
+  <testcase name="outdatedHumanKeysAreSurfacedAsNoticeButNeverAutoChanged()" classname="com.aimodlocalizer.gui.AutomationOrchestratorTest" time="0.002"/>
+  <testcase name="newModAlreadyTranslatedIsSeededDoneWithoutPrompt()" classname="com.aimodlocalizer.gui.AutomationOrchestratorTest" time="0.0"/>
+  <testcase name="builtinModsAreExcludedFromCandidatesNoticesAndState(Path)" classname="com.aimodlocalizer.gui.AutomationOrchestratorTest" time="0.004"/>
+  <testcase name="sameDecisionIsNotPromptedOrAutoSubmittedTwice()" classname="com.aimodlocalizer.gui.AutomationOrchestratorTest" time="0.0"/>
+  <testcase name="autoTranslateStartsWhenKeyPresentAndQueueIdle()" classname="com.aimodlocalizer.gui.AutomationOrchestratorTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

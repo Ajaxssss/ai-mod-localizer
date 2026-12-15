@@ -91,4 +91,28 @@ class AiSettingsFormTest {
 		assertFalse(p.ok(), "应校验失败: " + label);
 		assertTrue(p.errorText().contains(label), "errors 应包含 " + label + "，实际: " + p.errors());
 	}
+
+	// ------------------------------------------------------------------
+	// 并发请求数（1..8；默认 3）
+	// ------------------------------------------------------------------
+
+	@Test
+	void concurrencyFieldIsValidatedAndParsed() {
+		AiSettingsForm.Parsed ok = AiSettingsForm.parse(URL, MODEL, 0.3, "50", "60", "2", "6", URL, MODEL);
+		assertTrue(ok.ok(), "errors=" + ok.errors());
+		assertEquals(6, ok.concurrency());
+
+		assertErrors(AiSettingsForm.parse(URL, MODEL, 0.3, "50", "60", "2", "0", URL, MODEL), "并发请求数");
+		assertErrors(AiSettingsForm.parse(URL, MODEL, 0.3, "50", "60", "2", "9", URL, MODEL), "并发请求数");
+		assertErrors(AiSettingsForm.parse(URL, MODEL, 0.3, "50", "60", "2", "abc", URL, MODEL), "并发请求数");
+		assertErrors(AiSettingsForm.parse(URL, MODEL, 0.3, "50", "60", "2", "", URL, MODEL), "并发请求数");
+
+		// 旧 8 参签名：并发度回落默认 3，仍 ok
+		AiSettingsForm.Parsed legacy = AiSettingsForm.parse(URL, MODEL, 0.3, "50", "60", "2", URL, MODEL);
+		assertTrue(legacy.ok());
+		assertEquals(3, legacy.concurrency());
+		// 非法时兜底值安全（默认 3）
+		AiSettingsForm.Parsed bad = AiSettingsForm.parse(URL, MODEL, 0.3, "50", "60", "2", "99", URL, MODEL);
+		assertEquals(3, bad.concurrency());
+	}
 }

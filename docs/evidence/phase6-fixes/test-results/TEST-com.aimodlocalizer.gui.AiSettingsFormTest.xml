@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aimodlocalizer.gui.AiSettingsFormTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-15T19:00:50.489Z" hostname="QROYS" time="0.008">
+  <properties/>
+  <testcase name="nonIntegerBatchTimeoutRetryAreRejected()" classname="com.aimodlocalizer.gui.AiSettingsFormTest" time="0.002"/>
+  <testcase name="blankWhenNoPreviousValueIsError()" classname="com.aimodlocalizer.gui.AiSettingsFormTest" time="0.001"/>
+  <testcase name="blankFieldsFallBackToPreviousValues()" classname="com.aimodlocalizer.gui.AiSettingsFormTest" time="0.0"/>
+  <testcase name="outOfRangeValuesAreRejected()" classname="com.aimodlocalizer.gui.AiSettingsFormTest" time="0.001"/>
+  <testcase name="invalidTemperatureBaseUrlModelAreRejected()" classname="com.aimodlocalizer.gui.AiSettingsFormTest" time="0.0"/>
+  <testcase name="parsedValuesStaySafeWhenErrorsExist()" classname="com.aimodlocalizer.gui.AiSettingsFormTest" time="0.0"/>
+  <testcase name="validFormParsesSuccessfully()" classname="com.aimodlocalizer.gui.AiSettingsFormTest" time="0.001"/>
+  <testcase name="concurrencyFieldIsValidatedAndParsed()" classname="com.aimodlocalizer.gui.AiSettingsFormTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -18,6 +18,7 @@ import java.util.Objects;
  * @param timeoutSeconds  单次请求超时（秒）
  * @param maxRetries      校验失败 / 网络失败后的最大重试次数（0 表示不重试）
  * @param batchSize       每个批次送入模型的条目数量
+ * @param concurrency     同一命名空间内允许同时在途的批次数（1 = 串行；默认 3，夹紧到 1..8）
  */
 public record AIConfig(
 		AIProviderType provider,
@@ -28,13 +29,25 @@ public record AIConfig(
 		int maxTokens,
 		int timeoutSeconds,
 		int maxRetries,
-		int batchSize) {
+		int batchSize,
+		int concurrency) {
 
 	public static final double DEFAULT_TEMPERATURE = 0.3;
 	public static final int DEFAULT_MAX_TOKENS = 4096;
 	public static final int DEFAULT_TIMEOUT_SECONDS = 60;
 	public static final int DEFAULT_MAX_RETRIES = 2;
 	public static final int DEFAULT_BATCH_SIZE = 50;
+	/** 批次并发度：默认 3（DeepSeek/OpenAI 兼容端点允许并发请求；1 = 完全串行）。 */
+	public static final int DEFAULT_CONCURRENCY = 3;
+	public static final int MIN_CONCURRENCY = 1;
+	public static final int MAX_CONCURRENCY = 8;
+
+	/** 兼容旧调用点的 9 参构造：并发度默认 {@value #DEFAULT_CONCURRENCY}。 */
+	public AIConfig(AIProviderType provider, String baseUrl, String apiKey, String model, double temperature,
+			int maxTokens, int timeoutSeconds, int maxRetries, int batchSize) {
+		this(provider, baseUrl, apiKey, model, temperature, maxTokens, timeoutSeconds, maxRetries, batchSize,
+				DEFAULT_CONCURRENCY);
+	}
 
 	public AIConfig {
 		Objects.requireNonNull(provider, "provider");
@@ -56,12 +69,15 @@ public record AIConfig(
 		if (batchSize < 1) {
 			throw new IllegalArgumentException("batchSize 必须 >= 1: " + batchSize);
 		}
+		// 并发度只做夹紧不抛异常：旧配置/手改值越界时安全回落
+		concurrency = Math.max(MIN_CONCURRENCY, Math.min(MAX_CONCURRENCY, concurrency));
 	}
 
-	/** 用默认 temperature / maxTokens / timeout / maxRetries / batchSize 构造配置。 */
+	/** 用默认 temperature / maxTokens / timeout / maxRetries / batchSize / concurrency 构造配置。 */
 	public static AIConfig defaults(AIProviderType provider, String baseUrl, String apiKey, String model) {
 		return new AIConfig(provider, baseUrl, apiKey, model,
-				DEFAULT_TEMPERATURE, DEFAULT_MAX_TOKENS, DEFAULT_TIMEOUT_SECONDS, DEFAULT_MAX_RETRIES, DEFAULT_BATCH_SIZE);
+				DEFAULT_TEMPERATURE, DEFAULT_MAX_TOKENS, DEFAULT_TIMEOUT_SECONDS, DEFAULT_MAX_RETRIES, DEFAULT_BATCH_SIZE,
+				DEFAULT_CONCURRENCY);
 	}
 
 	private static String normalizeBaseUrl(String baseUrl) {
@@ -86,6 +102,7 @@ public record AIConfig(
 				+ ", timeoutSeconds=" + timeoutSeconds
 				+ ", maxRetries=" + maxRetries
 				+ ", batchSize=" + batchSize
+				+ ", concurrency=" + concurrency
 				+ "}";
 	}
 }

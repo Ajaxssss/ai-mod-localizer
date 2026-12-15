@@ -65,10 +65,29 @@ public class ModDetailScreen extends AimlScreen {
 		addRenderableWidget(list);
 	}
 
+	/**
+	 * 窗口缩放时重新布局。26.4 的 {@code AbstractSelectionList.updateSizeAndPosition(width, height, y)} 必须用 3 参重载；
+	 * 旧代码的 4 参 {@code (width, height, 30, height)} 会被当成 {@code (w,h,x=30,y=height)} 把列表移到屏幕外（返回/缩放后不可见）。
+	 * 顶部 3 个按钮按新宽度右对齐重排（与 init() 同样的锚点）。
+	 */
 	@Override
 	protected void repositionElements() {
 		if (list != null) {
-			list.updateSizeAndPosition(width, height, 30, height);
+			list.updateSizeAndPosition(width, height, 30);
+		}
+		int bh = 20;
+		int bw = 72;
+		int right = width - 60;
+		int recheck = right - 6 - bw;
+		int ignore = recheck - 6 - bw;
+		int idx = 0;
+		for (var child : children()) {
+			if (child instanceof Button b && b.getY() == 6) {
+				b.setX(idx == 0 ? right : (idx == 1 ? ignore : recheck));
+				b.setWidth(idx == 0 ? 52 : bw);
+				b.setHeight(bh);
+				idx++;
+			}
 		}
 	}
 

@@ -1,0 +1,31 @@
+Calculating task graph as configuration cache cannot be reused because Gradle property 'mc' has changed.
+
+> Configure project :
+Fabric Loom: 1.19.7
+
+> Task :validateAccessWidener NO-SOURCE
+> Task :processTestResources NO-SOURCE
+> Task :processIncludeJars UP-TO-DATE
+> Task :processClientResources UP-TO-DATE
+> Task :processResources
+> Task :compileJava
+> Task :classes
+> Task :compileClientJava
+> Task :clientClasses
+> Task :jar
+> Task :assemble
+> Task :compileTestJava
+> Task :testClasses
+WARNING: A restricted method in java.lang.foreign.SymbolLookup has been called
+WARNING: java.lang.foreign.SymbolLookup::libraryLookup has been called by com.aimodlocalizer.ai.DpapiBlobCipher in an unnamed module (file:/D:/WorkBuddyTemp/WorkTop/ai-mod-localizer/build-26.1/classes/java/main/)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+> Task :test
+> Task :check
+> Task :build
+
+BUILD SUCCESSFUL in 22s
+8 actionable tasks: 6 executed, 2 up-to-date
+Configuration cache entry stored.
+EXIT=0

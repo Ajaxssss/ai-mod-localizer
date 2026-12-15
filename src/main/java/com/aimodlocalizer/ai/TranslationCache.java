@@ -78,7 +78,7 @@ public final class TranslationCache {
 	 *
 	 * @return 命中时返回译文；未命中 / 源值变化返回 {@link Optional#empty()}。手工锁定条目无论源值如何都返回手工译文。
 	 */
-	public Optional<String> get(String modId, String namespace, String key, String sourceValue,
+	public synchronized Optional<String> get(String modId, String namespace, String key, String sourceValue,
 			String targetLang, String model, String promptVersion) {
 		CacheEntry entry = entries.get(composite(modId, namespace, key, targetLang, model, promptVersion));
 		if (entry == null) {
@@ -95,8 +95,11 @@ public final class TranslationCache {
 
 	/**
 	 * 写入（或覆盖）一条 AI 译文。若该槽位已被手工锁定则忽略本次写入（保护手工编辑）。
+	 *
+	 * <p>线程安全：{@code entries} 是 {@link LinkedHashMap}，批次并发翻译时多个线程会同时 {@code put}，
+	 * 因此所有读写入口均加 {@code synchronized}（方法级锁，粒度足够小，不构成瓶颈）。</p>
 	 */
-	public void put(String modId, String namespace, String key, String sourceValue,
+	public synchronized void put(String modId, String namespace, String key, String sourceValue,
 			String targetLang, String model, String promptVersion, String translatedValue) {
 		String composite = composite(modId, namespace, key, targetLang, model, promptVersion);
 		CacheEntry existing = entries.get(composite);
@@ -110,7 +113,7 @@ public final class TranslationCache {
 	/**
 	 * 标记一条为“用户手工编辑”，并写入手工译文。此后 AI 翻译（{@link #put}）与源值变化都不会覆盖它。
 	 */
-	public void markManualLocked(String modId, String namespace, String key, String sourceValue,
+	public synchronized void markManualLocked(String modId, String namespace, String key, String sourceValue,
 			String targetLang, String model, String promptVersion, String translatedValue) {
 		String composite = composite(modId, namespace, key, targetLang, model, promptVersion);
 		entries.put(composite, new CacheEntry(modId, namespace, key, sourceValue,
@@ -118,19 +121,19 @@ public final class TranslationCache {
 	}
 
 	/** 该槽位是否已被手工锁定。 */
-	public boolean isManualLocked(String modId, String namespace, String key,
+	public synchronized boolean isManualLocked(String modId, String namespace, String key,
 			String targetLang, String model, String promptVersion) {
 		CacheEntry entry = entries.get(composite(modId, namespace, key, targetLang, model, promptVersion));
 		return entry != null && entry.manualLocked();
 	}
 
 	/** 缓存条目数量。 */
-	public int size() {
+	public synchronized int size() {
 		return entries.size();
 	}
 
 	/** 清空缓存。 */
-	public void clear() {
+	public synchronized void clear() {
 		entries.clear();
 	}
 
@@ -139,7 +142,7 @@ public final class TranslationCache {
 	// ------------------------------------------------------------------
 
 	/** 序列化为 JSON 数组文本（不含 API key，可安全落盘）。 */
-	public String toJson() {
+	public synchronized String toJson() {
 		return GSON.toJson(new ArrayList<>(entries.values()));
 	}
 

@@ -241,8 +241,8 @@ class TranslationCoordinatorTest {
 		assertEquals(Map.of("k5", "译:Five"), jsonOf(dir.resolve("modb").resolve("zh_cn.ai.json")));
 		assertFalse(Files.exists(dir.resolve("moda")));
 
-		// 4) 每个写出了文件的 Mod 触发一次资源包发布；共 2 次
-		assertEquals(2, publishCount.get());
+		// 4) Phase 6-fix：资源包发布整批队列结束后只触发一次（不再每 Mod 重载一次）；2 个 Mod 共写出 4 个 namespace 文件仍只发布 1 次
+		assertEquals(1, publishCount.get(), "整批翻译完成后只发布/重载一次资源包");
 
 		// 5) 过程中进度聚合（R3 核心）：alpha 进度 2/3；beta 开始时在 2/3 基础上累加到 3/3（而不是重置成 1/1）；
 		//    随后 modB 开始新任务才重置为 1/1
@@ -313,7 +313,7 @@ class TranslationCoordinatorTest {
 		assertEquals(Map.of("k1", "译:One"), jsonOf(dir.resolve("alpha").resolve("zh_cn.ai.json")));
 		assertFalse(Files.exists(dir.resolve("beta").resolve("zh_cn.ai.json")));
 		assertFalse(Files.exists(dir.resolve("modb").resolve("zh_cn.ai.json")));
-		assertEquals(1, publishCount.get(), "已写出文件的 ModA 仍应触发一次发布");
+		assertEquals(1, publishCount.get(), "取消后整批结束仍应发布一次已写出的内容（只一次）");
 		GuiState.Snapshot end = state.snapshot();
 		assertEquals(GuiState.Status.CANCELLED, end.status());
 		assertTrue(state.message().contains("取消"), state.message());

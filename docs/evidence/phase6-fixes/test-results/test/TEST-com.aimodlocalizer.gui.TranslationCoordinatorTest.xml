@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aimodlocalizer.gui.TranslationCoordinatorTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-15T19:02:29.068Z" hostname="QROYS" time="0.208">
+  <properties/>
+  <testcase name="forcePlanTakesAllNonProtectedKeys()" classname="com.aimodlocalizer.gui.TranslationCoordinatorTest" time="0.003"/>
+  <testcase name="emptyModsSetMessageWithoutRunning(Path)" classname="com.aimodlocalizer.gui.TranslationCoordinatorTest" time="0.009"/>
+  <testcase name="planNamespacesUsesEachNamespaceAndOnlyUntranslatedEntries()" classname="com.aimodlocalizer.gui.TranslationCoordinatorTest" time="0.001"/>
+  <testcase name="writeFailureIsReportedAsFailure(Path)" classname="com.aimodlocalizer.gui.TranslationCoordinatorTest" time="0.006"/>
+  <testcase name="perBatchWritePersistsProgressWhenTaskCancelledMidwayAndRestartTranslatesOnlyRemaining(Path)" classname="com.aimodlocalizer.gui.TranslationCoordinatorTest" time="0.027"/>
+  <testcase name="secondQueueIsRejectedWhileFirstIsRunning(Path)" classname="com.aimodlocalizer.gui.TranslationCoordinatorTest" time="0.006"/>
+  <testcase name="modifiedRetryAfterPartialSuccessOnlyRequestsFailedKey(Path)" classname="com.aimodlocalizer.gui.TranslationCoordinatorTest" time="0.044"/>
+  <testcase name="forceFlagIsPassedThroughToTranslator(Path)" classname="com.aimodlocalizer.gui.TranslationCoordinatorTest" time="0.005"/>
+  <testcase name="queueRunsModsInOrderAggregatesEntriesAndWritesEachNamespaceFile(Path)" classname="com.aimodlocalizer.gui.TranslationCoordinatorTest" time="0.047"/>
+  <testcase name="cancelStopsRemainingNamespacesAndModsAndKeepsPartialTranslations(Path)" classname="com.aimodlocalizer.gui.TranslationCoordinatorTest" time="0.014"/>
+  <testcase name="cancelBeforeFirstRequestStopsWholeQueue(Path)" classname="com.aimodlocalizer.gui.TranslationCoordinatorTest" time="0.005"/>
+  <testcase name="failedNamespaceStillWritesPartialTranslationsAndCollectsErrors(Path)" classname="com.aimodlocalizer.gui.TranslationCoordinatorTest" time="0.023"/>
+  <testcase name="failedModIsNotReportedAsOkAndKeepsExistingAiTranslations(Path)" classname="com.aimodlocalizer.gui.TranslationCoordinatorTest" time="0.016"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

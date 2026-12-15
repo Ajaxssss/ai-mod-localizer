@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aimodlocalizer.gui.LargeScalePerformanceTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-15T19:02:28.371Z" hostname="QROYS" time="0.166">
+  <properties/>
+  <testcase name="analysisOf150ModIntegrationPackCompletesWithinSeconds()" classname="com.aimodlocalizer.gui.LargeScalePerformanceTest" time="0.128"/>
+  <testcase name="diffAndPlannerStayFastForLargeModSet()" classname="com.aimodlocalizer.gui.LargeScalePerformanceTest" time="0.037"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

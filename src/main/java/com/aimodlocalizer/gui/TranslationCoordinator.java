@@ -372,18 +372,7 @@ public final class TranslationCoordinator {
 			if (modFailed[0] != 0) {
 				anyFailed = true; // 每批落盘失败等写盘错误也计为失败（该 Mod 不 markDone）
 			}
-			// 2) 该 Mod 至少写出了一个 namespace 文件 → 触发资源包发布/启用/重载（内部自行调度到渲染线程）
-			if (modWrote[0]) {
-				try {
-					onOutputPublished.run();
-				} catch (RuntimeException e) {
-					synchronized (allErrors) {
-						allErrors.add("发布资源包失败: " + describe(e));
-						state.setLastErrors(allErrors);
-					}
-				}
-			}
-			// 3) 单个 Mod 完成回调：仅当无失败/写盘错误/取消时 ok=true（调用方据此 markDone 基线）
+			// 2) 单个 Mod 完成回调：仅当无失败/写盘错误/取消时 ok=true（调用方据此 markDone 基线）
 			ModRunListener l = modRunListener;
 			if (l != null) {
 				try {
@@ -397,6 +386,19 @@ public final class TranslationCoordinator {
 			if (cancelled || cancelRequested) {
 				cancelled = true;
 				break;
+			}
+		}
+
+		// 2.5) 资源包发布/启用/重载：整批队列结束后只调用一次（不在每个 Mod 结束后逐个重载，避免频繁重载资源包卡顿）；
+		// 取消/失败/部分写入也照样发布一次（已写出的译文要进包）。内部自行调度到渲染线程。
+		if (!writtenByNs.isEmpty()) {
+			try {
+				onOutputPublished.run();
+			} catch (RuntimeException e) {
+				synchronized (allErrors) {
+					allErrors.add("发布资源包失败: " + describe(e));
+					state.setLastErrors(allErrors);
+				}
 			}
 		}
 

@@ -151,4 +151,27 @@ class AiSettingsStoreTest {
 				4096, 60, 2, 50, AutomationMode.NOTIFY_ONLY));
 		assertEquals(AutomationMode.NOTIFY_ONLY, AiSettingsStore.load(file).get().automationMode());
 	}
+
+	@Test
+	void concurrencyDefaultsToThreeWhenMissingFromOldConfigAndClamps(@TempDir Path dir) throws IOException {
+		Path file = dir.resolve("ai_config.json");
+		// 旧配置（无 concurrency 字段 / 且无 automationMode）→ 并发度回落默认 3
+		Files.writeString(file, "{\"provider\":\"OPENAI\",\"baseUrl\":\"https://api.deepseek.com\",\"model\":\"deepseek-chat\","
+				+ "\"temperature\":0.3,\"maxTokens\":4096,\"timeoutSeconds\":60,\"maxRetries\":2,\"batchSize\":50}");
+		assertEquals(3, AiSettingsStore.load(file).get().concurrency());
+		assertEquals(3, AiSettingsStore.Settings.defaults().concurrency());
+
+		// 越界夹紧：<1（含旧配置缺失→Gson 给 0）回落默认 3；上限夹紧到 8
+		assertEquals(3, new AiSettingsStore.Settings("OPENAI", "https://x.example", "m", 0.3, 4096, 60, 2, 50, AutomationMode.ASK, 0).concurrency());
+		assertEquals(3, new AiSettingsStore.Settings("OPENAI", "https://x.example", "m", 0.3, 4096, 60, 2, 50, AutomationMode.ASK, -4).concurrency());
+		assertEquals(8, new AiSettingsStore.Settings("OPENAI", "https://x.example", "m", 0.3, 4096, 60, 2, 50, AutomationMode.ASK, 77).concurrency());
+		assertEquals(6, new AiSettingsStore.Settings("OPENAI", "https://x.example", "m", 0.3, 4096, 60, 2, 50, AutomationMode.ASK, 6).concurrency());
+		assertEquals(1, new AiSettingsStore.Settings("OPENAI", "https://x.example", "m", 0.3, 4096, 60, 2, 50, AutomationMode.ASK, 1).concurrency());
+
+		// 落盘后重新加载保持
+		AiSettingsStore store = AiSettingsStore.load(dir.resolve("c.json"));
+		store.save(new AiSettingsStore.Settings("OPENAI", "https://api.deepseek.com", "deepseek-chat", 0.3, 4096, 60, 2, 50, AutomationMode.ASK, 5));
+		assertEquals(5, AiSettingsStore.load(dir.resolve("c.json")).get().concurrency());
+		assertTrue(store.toJson(store.get()).contains("\"concurrency\": 5"), store.toJson(store.get()));
+	}
 }

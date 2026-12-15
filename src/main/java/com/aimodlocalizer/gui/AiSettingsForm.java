@@ -19,6 +19,8 @@ public final class AiSettingsForm {
 	public static final int MAX_TIMEOUT_SECONDS = AiSettingsStore.MAX_TIMEOUT_SECONDS;
 	public static final int MIN_RETRIES = 0;
 	public static final int MAX_RETRIES = AiSettingsStore.MAX_RETRIES_LIMIT;
+	public static final int MIN_CONCURRENCY = AiSettingsStore.MIN_CONCURRENCY;
+	public static final int MAX_CONCURRENCY = AiSettingsStore.MAX_CONCURRENCY;
 
 	/**
 	 * 解析结果。{@code ok()==false} 时数值字段为安全的兜底值（不会越界），但调用方不应使用它们去保存/联网。
@@ -30,6 +32,7 @@ public final class AiSettingsForm {
 			int batchSize,
 			int timeoutSeconds,
 			int maxRetries,
+			int concurrency,
 			List<String> errors) {
 
 		public Parsed {
@@ -50,10 +53,21 @@ public final class AiSettingsForm {
 	}
 
 	/**
-	 * 校验并解析表单。空白文本字段回落到上一次保存的值（{@code prevBaseUrl}/{@code prevModel}）。
+	 * 校验并解析表单（不含并发度的旧签名：并发度回落默认 3，供旧调用点/测试兼容）。
 	 */
 	public static Parsed parse(String baseUrlText, String modelText, double temperature,
 			String batchText, String timeoutText, String retryText,
+			String prevBaseUrl, String prevModel) {
+		Parsed base = parse(baseUrlText, modelText, temperature, batchText, timeoutText, retryText,
+				Integer.toString(AiSettingsStore.DEFAULT_CONCURRENCY), prevBaseUrl, prevModel);
+		return base;
+	}
+
+	/**
+	 * 校验并解析表单（含「并发请求数」）。空白文本字段回落到上一次保存的值（{@code prevBaseUrl}/{@code prevModel}）。
+	 */
+	public static Parsed parse(String baseUrlText, String modelText, double temperature,
+			String batchText, String timeoutText, String retryText, String concurrencyText,
 			String prevBaseUrl, String prevModel) {
 		List<String> errors = new ArrayList<>();
 
@@ -91,6 +105,7 @@ public final class AiSettingsForm {
 		int batchSize = parseInt(batchText, "Batch Size", MIN_BATCH_SIZE, MAX_BATCH_SIZE, errors);
 		int timeoutSeconds = parseInt(timeoutText, "Timeout(s)", MIN_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS, errors);
 		int maxRetries = parseInt(retryText, "Retry Count", MIN_RETRIES, MAX_RETRIES, errors);
+		int concurrency = parseInt(concurrencyText, "并发请求数", MIN_CONCURRENCY, MAX_CONCURRENCY, errors);
 
 		double safeTemperature = Double.isNaN(temperature) || temperature < 0.0 || temperature > 2.0 ? 0.3 : temperature;
 		if (!baseUrlValid) {
@@ -103,6 +118,7 @@ public final class AiSettingsForm {
 				batchSize < MIN_BATCH_SIZE ? 50 : batchSize,
 				timeoutSeconds < MIN_TIMEOUT_SECONDS ? 60 : timeoutSeconds,
 				maxRetries < MIN_RETRIES ? 0 : maxRetries,
+				concurrency < MIN_CONCURRENCY ? AiSettingsStore.DEFAULT_CONCURRENCY : concurrency,
 				errors);
 	}
 

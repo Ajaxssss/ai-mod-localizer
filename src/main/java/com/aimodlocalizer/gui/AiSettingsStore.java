@@ -33,6 +33,10 @@ public final class AiSettingsStore {
 	public static final int MAX_TIMEOUT_SECONDS = 3600;
 	public static final int MAX_RETRIES_LIMIT = 20;
 	public static final int MAX_BATCH_SIZE = 1000;
+	/** 批次并发度（同一命名空间内同时在途的批次数）：默认 3，范围 1..8。 */
+	public static final int DEFAULT_CONCURRENCY = 3;
+	public static final int MIN_CONCURRENCY = 1;
+	public static final int MAX_CONCURRENCY = 8;
 
 	/**
 	 * 非敏感 AI 配置（不可变且始终落在合法值域内）。
@@ -46,12 +50,21 @@ public final class AiSettingsStore {
 			int timeoutSeconds,
 			int maxRetries,
 			int batchSize,
-			AutomationMode automationMode) {
+			AutomationMode automationMode,
+			int concurrency) {
 
-		/** 兼容 Phase 4 的 8 参构造：自动化模式默认「每次询问」（ASK）。 */
+		/** 兼容 Phase 4 的 8 参构造：自动化模式默认「每次询问」（ASK），并发度默认 3。 */
 		public Settings(String provider, String baseUrl, String model, double temperature, int maxTokens,
 				int timeoutSeconds, int maxRetries, int batchSize) {
-			this(provider, baseUrl, model, temperature, maxTokens, timeoutSeconds, maxRetries, batchSize, AutomationMode.ASK);
+			this(provider, baseUrl, model, temperature, maxTokens, timeoutSeconds, maxRetries, batchSize,
+					AutomationMode.ASK, DEFAULT_CONCURRENCY);
+		}
+
+		/** 兼容 Phase 5 的 9 参构造：并发度默认 3。 */
+		public Settings(String provider, String baseUrl, String model, double temperature, int maxTokens,
+				int timeoutSeconds, int maxRetries, int batchSize, AutomationMode automationMode) {
+			this(provider, baseUrl, model, temperature, maxTokens, timeoutSeconds, maxRetries, batchSize,
+					automationMode, DEFAULT_CONCURRENCY);
 		}
 
 		/** 紧凑构造器：对全部字段做夹紧/兜底，保证实例始终处于合法值域。 */
@@ -66,10 +79,13 @@ public final class AiSettingsStore {
 			maxRetries = maxRetries < 0 ? 0 : Math.min(maxRetries, MAX_RETRIES_LIMIT);
 			batchSize = batchSize < 1 ? 50 : Math.min(batchSize, MAX_BATCH_SIZE);
 			automationMode = automationMode == null ? AutomationMode.ASK : automationMode; // 缺字段/旧配置 → 默认每次询问
+			// 旧配置文件没有 concurrency 字段 → Gson 给 0 → 回落默认 3；越界夹紧到 1..8
+			concurrency = concurrency < MIN_CONCURRENCY ? DEFAULT_CONCURRENCY : Math.min(concurrency, MAX_CONCURRENCY);
 		}
 
 		public static Settings defaults() {
-			return new Settings(PROVIDER_OPENAI, DEFAULT_BASE_URL, DEFAULT_MODEL, 0.3, 4096, 60, 2, 50, AutomationMode.ASK);
+			return new Settings(PROVIDER_OPENAI, DEFAULT_BASE_URL, DEFAULT_MODEL, 0.3, 4096, 60, 2, 50,
+					AutomationMode.ASK, DEFAULT_CONCURRENCY);
 		}
 	}
 

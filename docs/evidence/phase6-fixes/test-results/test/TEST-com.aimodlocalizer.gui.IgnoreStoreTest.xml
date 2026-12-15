@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aimodlocalizer.gui.IgnoreStoreTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-15T19:02:28.334Z" hostname="QROYS" time="0.028">
+  <properties/>
+  <testcase name="inMemoryStoreWorks()" classname="com.aimodlocalizer.gui.IgnoreStoreTest" time="0.001"/>
+  <testcase name="permanentIgnoreRoundTrip(Path)" classname="com.aimodlocalizer.gui.IgnoreStoreTest" time="0.011"/>
+  <testcase name="temporaryIgnoreIsSessionOnlyAndNotPersisted(Path)" classname="com.aimodlocalizer.gui.IgnoreStoreTest" time="0.005"/>
+  <testcase name="unignoreRemovesBothTemporaryAndPermanent(Path)" classname="com.aimodlocalizer.gui.IgnoreStoreTest" time="0.01"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aimodlocalizer.gui.IncrementalPlannerTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-15T19:02:28.362Z" hostname="QROYS" time="0.009">
+  <properties/>
+  <testcase name="forcePlanTakesAllNonProtectedKeys()" classname="com.aimodlocalizer.gui.IncrementalPlannerTest" time="0.003"/>
+  <testcase name="multipleNamespacesPlannedSeparatelyAndEmptySkipped()" classname="com.aimodlocalizer.gui.IncrementalPlannerTest" time="0.001"/>
+  <testcase name="humanTranslationProtectionAppliesEvenWhenEnglishModified()" classname="com.aimodlocalizer.gui.IncrementalPlannerTest" time="0.001"/>
+  <testcase name="modifiedKeyRecheckDoesNotSkipBaselineMismatchedMetaForManualEnglishChange()" classname="com.aimodlocalizer.gui.IncrementalPlannerTest" time="0.001"/>
+  <testcase name="emptyWhenNothingPendingOrModified()" classname="com.aimodlocalizer.gui.IncrementalPlannerTest" time="0.001"/>
+  <testcase name="builtinModAndMinecraftNamespaceAreNeverPlanned()" classname="com.aimodlocalizer.gui.IncrementalPlannerTest" time="0.0"/>
+  <testcase name="modifiedKeyAlreadyTranslatedForCurrentEnglishIsSkippedUsingMetaHashes()" classname="com.aimodlocalizer.gui.IncrementalPlannerTest" time="0.001"/>
+  <testcase name="incrementalPlanOnlyIncludesPendingAndModifiedKeys()" classname="com.aimodlocalizer.gui.IncrementalPlannerTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

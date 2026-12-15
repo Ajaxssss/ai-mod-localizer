@@ -25,6 +25,10 @@ class TranslationManagerTest {
 		return new AIConfig(AIProviderType.OPENAI, url, "", "test-model", 0.3, 4096, timeoutSeconds, maxRetries, batchSize);
 	}
 
+	private static AIConfig config(String url, int timeoutSeconds, int maxRetries, int batchSize, int concurrency) {
+		return new AIConfig(AIProviderType.OPENAI, url, "", "test-model", 0.3, 4096, timeoutSeconds, maxRetries, batchSize, concurrency);
+	}
+
 	private static Map<String, String> entries() {
 		LinkedHashMap<String, String> m = new LinkedHashMap<>();
 		m.put("item.apple", "Apple");
@@ -163,13 +167,116 @@ class TranslationManagerTest {
 		})) {
 			OpenAICompatibleProvider provider = new OpenAICompatibleProvider(server.url(), "");
 			AtomicInteger lastCompleted = new AtomicInteger(-1);
-			TranslationManager manager = new TranslationManager(provider, config(server.url(), 30, 1, 1),
+			// 并发度固定为 1（严格串行、进度按批次 1→2 单调递增）；并发路径的进度语义由 parallelBatches... 测试覆盖
+			TranslationManager manager = new TranslationManager(provider, config(server.url(), 30, 1, 1, 1),
 					new TranslationCache(), (completed, total, failed) -> lastCompleted.set(completed), Throttler.disabled());
 			TranslationManager.TranslateResult result = manager.translate(request()).get(30, TimeUnit.SECONDS);
 			assertEquals(2, result.translatedKeys());
 			assertEquals(2, lastCompleted.get());
 			manager.close();
 		}
+	}
+
+	// ------------------------------------------------------------------
+	// 修复批次并发：同 namespace 内多批并行（默认并发 3，上限 8），并发度=1 保持原行为
+	// ------------------------------------------------------------------
+
+	@Test
+	void parallelBatchesRunConcurrentlyAndAreFasterThanSerial() throws Exception {
+		// 3 批（batchSize=1、3 个键），每请求 300ms：并发 3 → 总耗时约 300~600ms（串行需 900ms+），峰值并发 >= 2
+		try (MockOpenAiServer server = new MockOpenAiServer(echoTranslator(300))) {
+			OpenAICompatibleProvider provider = new OpenAICompatibleProvider(server.url(), "");
+			TranslationManager manager = new TranslationManager(provider, config(server.url(), 30, 0, 1, 3),
+					new TranslationCache(), null, Throttler.disabled());
+			java.util.concurrent.atomic.AtomicInteger progressCalls = new java.util.concurrent.atomic.AtomicInteger();
+			java.util.concurrent.atomic.AtomicInteger lastBatchIndex = new java.util.concurrent.atomic.AtomicInteger();
+			java.util.List<Integer> batchIndices = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+			java.util.concurrent.atomic.AtomicInteger lastCompleted = new java.util.concurrent.atomic.AtomicInteger();
+			manager.setBatchProgressListener(p -> {
+				progressCalls.incrementAndGet();
+				batchIndices.add(p.batchIndex());
+				// 并发回调可能乱序到达：用原子 max 而不是 get/set 组合（lastCompleted 同理，否则可能被更早完成的批次的回调覆盖）
+				lastBatchIndex.accumulateAndGet(p.batchIndex(), Math::max);
+				lastCompleted.accumulateAndGet(p.completedKeys(), Math::max);
+				assertEquals(1, p.translations().size(), "每批回调带本批译文");
+			});
+
+			long startNanos = System.nanoTime();
+			TranslationManager.TranslateResult result = manager.translate(
+					new TranslationManager.TranslateRequest("parmod", "parmod", "zh_cn", threeEntries())).get(30, TimeUnit.SECONDS);
+			long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L;
+
+			assertEquals(3, result.translatedKeys());
+			assertEquals(0, result.failedKeys());
+			assertTrue(result.errors().isEmpty(), result.errors().toString());
+			assertEquals("译:One", result.translations().get("k1"));
+			assertEquals("译:Two", result.translations().get("k2"));
+			assertEquals("译:Three", result.translations().get("k3"));
+			assertEquals(3, server.requestCount());
+			assertTrue(server.peakConcurrency() >= 2, "批次应并发发出，峰值并发=" + server.peakConcurrency());
+			// 串行 3×300=900ms；并发 3 应明显更快（留 CI 抖动余量：< 850ms 且 > 250ms）
+			assertTrue(elapsedMs < 850L, "并发翻译应明显快于串行（应 <850ms），实际=" + elapsedMs + "ms");
+			assertTrue(elapsedMs >= 250L, "不可能比单个请求还快，实际=" + elapsedMs + "ms");
+			assertEquals(3, progressCalls.get(), "每批一次进度回调");
+			assertEquals(3, lastBatchIndex.get(), "batchIndex 应覆盖 1..3");
+			assertTrue(batchIndices.containsAll(java.util.List.of(1, 2, 3)), "batchIndex=" + batchIndices);
+			assertEquals(3, lastCompleted.get(), "回调中观察到的最大 completed 应为 3");
+			System.out.println("[perf-evidence] concurrency=3 batches=3 keys=3 reqDelayMs=300 elapsedMs=" + elapsedMs
+					+ " peakServerConcurrency=" + server.peakConcurrency() + " serialBaselineMs=" + (3 * 300));
+			manager.close();
+		}
+	}
+
+	@Test
+	void concurrencyOneStaysStrictlySerial() throws Exception {
+		try (MockOpenAiServer server = new MockOpenAiServer(echoTranslator(120))) {
+			OpenAICompatibleProvider provider = new OpenAICompatibleProvider(server.url(), "");
+			TranslationManager manager = new TranslationManager(provider, config(server.url(), 30, 0, 1, 1),
+					new TranslationCache(), null, Throttler.disabled());
+			long startNanos = System.nanoTime();
+			TranslationManager.TranslateResult result = manager.translate(
+					new TranslationManager.TranslateRequest("sermod", "sermod", "zh_cn", threeEntries())).get(30, TimeUnit.SECONDS);
+			long serialMs = (System.nanoTime() - startNanos) / 1_000_000L;
+			assertEquals(3, result.translatedKeys());
+			assertEquals(1, server.peakConcurrency(), "并发度=1 时必须严格串行（峰值并发 1）");
+			System.out.println("[perf-evidence] concurrency=1 batches=3 keys=3 reqDelayMs=120 elapsedMs=" + serialMs
+					+ " peakServerConcurrency=" + server.peakConcurrency() + " (strict serial, elapsed >= 360ms)");
+			assertTrue(serialMs >= 340L, "串行 3×120ms 应 >= 360ms（留余量），实际=" + serialMs + "ms");
+			manager.close();
+		}
+	}
+
+	@Test
+	void parallelBatchesDoNotLoseCacheEntries() throws Exception {
+		try (MockOpenAiServer server = new MockOpenAiServer(echoTranslator(60))) {
+			OpenAICompatibleProvider provider = new OpenAICompatibleProvider(server.url(), "");
+			TranslationCache cache = new TranslationCache();
+			TranslationManager manager = new TranslationManager(provider, config(server.url(), 30, 0, 1, 3),
+					cache, null, Throttler.disabled());
+			TranslationManager.TranslateResult result = manager.translate(
+					new TranslationManager.TranslateRequest("cachepar", "cachepar", "zh_cn", threeEntries())).get(30, TimeUnit.SECONDS);
+			assertEquals(3, result.translatedKeys());
+			// 并发下 3 个批次线程同时 cache.put：必须全部落进缓存，不能被 LinkedHashMap 并发写坏/丢条目
+			assertEquals(3, cache.size(), "并发批次写入后缓存条目数应为 3");
+			int requestsBefore = server.requestCount();
+			TranslationManager.TranslateResult second = manager.translate(
+					new TranslationManager.TranslateRequest("cachepar", "cachepar", "zh_cn", threeEntries())).get(30, TimeUnit.SECONDS);
+			assertEquals(0, second.translatedKeys());
+			assertEquals(3, second.cachedKeys(), "第二次应全部命中缓存");
+			assertEquals(requestsBefore, server.requestCount(), "命中缓存不应再联网");
+			manager.close();
+		}
+	}
+
+	@Test
+	void concurrencyIsClampedToRange() {
+		assertEquals(3, AIConfig.DEFAULT_CONCURRENCY);
+		assertEquals(3, new AIConfig(AIProviderType.OPENAI, "http://x", "", "m", 0.3, 4096, 30, 1, 50).concurrency(),
+				"旧 9 参构造默认并发度 3");
+		assertEquals(1, new AIConfig(AIProviderType.OPENAI, "http://x", "", "m", 0.3, 4096, 30, 1, 50, 0).concurrency(), "低于 1 夹紧到 1");
+		assertEquals(1, new AIConfig(AIProviderType.OPENAI, "http://x", "", "m", 0.3, 4096, 30, 1, 50, -5).concurrency());
+		assertEquals(8, new AIConfig(AIProviderType.OPENAI, "http://x", "", "m", 0.3, 4096, 30, 1, 50, 99).concurrency(), "高于 8 夹紧到 8");
+		assertEquals(5, new AIConfig(AIProviderType.OPENAI, "http://x", "", "m", 0.3, 4096, 30, 1, 50, 5).concurrency());
 	}
 
 	// ------------------------------------------------------------------
@@ -217,7 +324,8 @@ class TranslationManagerTest {
 	void pauseHaltsBetweenBatchesAndResumeContinues() throws Exception {
 		try (MockOpenAiServer server = new MockOpenAiServer(echoTranslator(300))) {
 			OpenAICompatibleProvider provider = new OpenAICompatibleProvider(server.url(), "");
-			TranslationManager manager = new TranslationManager(provider, config(server.url(), 30, 1, 1),
+			// 暂停语义按批次边界：这里显式并发度=1（串行）以验证「暂停后不再发起新批次」
+			TranslationManager manager = new TranslationManager(provider, config(server.url(), 30, 1, 1, 1),
 					new TranslationCache(), null, Throttler.disabled());
 			CompletableFuture<TranslationManager.TranslateResult> future = manager.translate(
 					new TranslationManager.TranslateRequest("pausemod", "pausemod", "zh_cn", threeEntries()));
@@ -240,7 +348,8 @@ class TranslationManagerTest {
 	void cancelWhilePausedTerminates() throws Exception {
 		try (MockOpenAiServer server = new MockOpenAiServer(echoTranslator(200))) {
 			OpenAICompatibleProvider provider = new OpenAICompatibleProvider(server.url(), "");
-			TranslationManager manager = new TranslationManager(provider, config(server.url(), 30, 0, 1),
+			// 并发度=1（串行）验证「暂停后取消不再继续后续批次」；并发路径的取消语义见 parallelBatchesCancelStopsSubmittingNewBatches
+			TranslationManager manager = new TranslationManager(provider, config(server.url(), 30, 0, 1, 1),
 					new TranslationCache(), null, Throttler.disabled());
 			CompletableFuture<TranslationManager.TranslateResult> future = manager.translate(
 					new TranslationManager.TranslateRequest("cancelmod", "cancelmod", "zh_cn", threeEntries()));
@@ -252,6 +361,31 @@ class TranslationManagerTest {
 			assertTrue(result.cancelled());
 			assertTrue(result.translatedKeys() <= 1, "取消后不应继续完成后续批次");
 			assertTrue(server.requestCount() <= 1, "取消后不应再发起新请求");
+			manager.close();
+		}
+	}
+
+	@Test
+	void parallelBatchesCancelStopsSubmittingNewBatchesAndKeepsCompleted() throws Exception {
+		// 并发 2、5 批（batchSize=1、5 个键）、每请求 300ms：开始后很快 cancel → 不应提交完全部 5 批，且已成功批次保留
+		LinkedHashMap<String, String> five = new LinkedHashMap<>();
+		for (int i = 1; i <= 5; i++) {
+			five.put("p" + i, "Value " + i);
+		}
+		try (MockOpenAiServer server = new MockOpenAiServer(echoTranslator(300))) {
+			OpenAICompatibleProvider provider = new OpenAICompatibleProvider(server.url(), "");
+			TranslationCache cache = new TranslationCache();
+			TranslationManager manager = new TranslationManager(provider, config(server.url(), 30, 0, 1, 2),
+					cache, null, Throttler.disabled());
+			CompletableFuture<TranslationManager.TranslateResult> future = manager.translate(
+					new TranslationManager.TranslateRequest("pcancel", "pcancel", "zh_cn", five));
+			waitForRequests(server, 2, 5000);
+			manager.cancel();
+			TranslationManager.TranslateResult result = future.get(15, TimeUnit.SECONDS);
+			assertTrue(result.cancelled(), "取消后结果应标记 cancelled");
+			assertTrue(server.requestCount() <= 4, "取消后不应把所有批次都提交出去，实际请求=" + server.requestCount());
+			assertTrue(result.translatedKeys() + result.failedKeys() <= 5);
+			assertEquals(result.translatedKeys(), result.translations().size(), "保留的成功译文数应与 translatedKeys 一致");
 			manager.close();
 		}
 	}

@@ -441,16 +441,22 @@ public class AimlGuiClient implements ClientModInitializer {
 				}
 				case 80 -> {
 					ScanResult sr = scanResult();
+					ModInfo chosen = null;
 					if (sr != null && !sr.mods().isEmpty()) {
-						ModInfo chosen = sr.mods().get(0);
+						chosen = sr.mods().get(0);
 						for (ModInfo candidate : sr.mods()) {
 							if (candidate.englishKeyCount() > 0 && !ModFilters.isBuiltin(candidate)) {
 								chosen = candidate;
 								break;
 							}
 						}
-						GuiAccess.setScreen(mc, new ModDetailScreen(null, chosen));
-						AiModLocalizer.LOGGER.info("[smoke] opened ModDetailScreen for {}", chosen.id());
+					}
+					if (chosen != null) {
+						// Bug1 验收路径：先打开 Mod 管理页（初始化一次）→ 再打开详情（parent=该管理页实例）→ 后续 ESC 返回走 repositionElements
+						ModManagementScreen mgmt = new ModManagementScreen(null);
+						GuiAccess.setScreen(mc, mgmt);
+						GuiAccess.setScreen(mc, new ModDetailScreen(mgmt, chosen));
+						AiModLocalizer.LOGGER.info("[smoke] opened ModManagementScreen then ModDetailScreen for {}", chosen.id());
 					} else {
 						AiModLocalizer.LOGGER.warn("[smoke] no mods available for ModDetailScreen");
 					}
@@ -459,7 +465,34 @@ public class AimlGuiClient implements ClientModInitializer {
 					GuiAccess.grabScreenshot(mc);
 					AiModLocalizer.LOGGER.info("[smoke] screenshot 4: ModDetailScreen");
 				}
+				case 96 -> {
+					// Bug1 验收：在详情页按 ESC（Screen.keyPressed → onClose → switchScreen(parent)）返回同一个 Mod 管理页实例；
+					// 已初始化过的屏 Screen.init 只调 repositionElements（旧代码 4 参 updateSizeAndPosition 会把列表移到屏幕外）
+					Screen cur = GuiAccess.screen(mc);
+					if (cur instanceof ModDetailScreen) {
+						// 版本兼容：GuiAccess.pressEscape 内部按各 MC 版本构造 KeyEvent（26.4 四参 / 26.3- 三参），
+						// input()=41 → Screen.keyPressed 的 ESC → onClose 分支
+						GuiAccess.pressEscape(cur);
+					}
+					Screen back = GuiAccess.screen(mc);
+					AiModLocalizer.LOGGER.info("[smoke] back-nav: after ESC from ModDetailScreen -> screen={}",
+							back == null ? "null" : back.getClass().getSimpleName());
+				}
 				case 100 -> {
+					Screen s = GuiAccess.screen(mc);
+					if (s instanceof ModManagementScreen ms) {
+						int visible = ms.countVisibleListRows();
+						AiModLocalizer.LOGGER.info("[smoke] back-nav: ModManagementScreen visible list rows after returning = {}", visible);
+						if (visible <= 0) {
+							AiModLocalizer.LOGGER.error("[smoke] BUG1 REGRESSION: list has no visible rows after returning to ModManagementScreen");
+						}
+					} else {
+						AiModLocalizer.LOGGER.warn("[smoke] back-nav check: screen is {}", s == null ? "null" : s.getClass().getSimpleName());
+					}
+					GuiAccess.grabScreenshot(mc);
+					AiModLocalizer.LOGGER.info("[smoke] screenshot 4b: ModManagementScreen after returning from ModDetailScreen (ESC)");
+				}
+				case 108 -> {
 					ScanResult sr = scanResult();
 					List<ModDiffs.ModDiff> diffList = new ArrayList<>();
 					if (sr != null && !sr.mods().isEmpty()) {
@@ -489,19 +522,19 @@ public class AimlGuiClient implements ClientModInitializer {
 					GuiAccess.setScreen(mc, new NewModPromptScreen(new ModManagementScreen(null), diffList));
 					AiModLocalizer.LOGGER.info("[smoke] opened NewModPromptScreen");
 				}
-				case 112 -> {
+				case 120 -> {
 					GuiAccess.grabScreenshot(mc);
 					AiModLocalizer.LOGGER.info("[smoke] screenshot 5: NewModPromptScreen");
 				}
-				case 120 -> {
+				case 128 -> {
 					GuiAccess.setScreen(mc, new ModManagementScreen(null));
 					AiModLocalizer.LOGGER.info("[smoke] returned to ModManagementScreen (all screens switched OK)");
 				}
-				case 128 -> {
+				case 136 -> {
 					GuiAccess.grabScreenshot(mc);
 					AiModLocalizer.LOGGER.info("[smoke] screenshot 6: ModManagementScreen (again)");
 				}
-				case 140 -> {
+				case 148 -> {
 					AiModLocalizer.LOGGER.info("[smoke] SMOKE COMPLETE - stopping client");
 					mc.stop();
 				}
@@ -781,7 +814,7 @@ public class AimlGuiClient implements ClientModInitializer {
 		initialize();
 		AiSettingsStore.Settings s = settingsStore.get();
 		AIConfig cfg = new AIConfig(AIProviderType.OPENAI, s.baseUrl(), apiKey(), s.model(),
-				s.temperature(), s.maxTokens(), s.timeoutSeconds(), s.maxRetries(), s.batchSize());
+				s.temperature(), s.maxTokens(), s.timeoutSeconds(), s.maxRetries(), s.batchSize(), s.concurrency());
 		TranslationManager mgr = translationManager;
 		if (mgr == null || lastConfig == null || !cfg.equals(lastConfig)) {
 			if (mgr != null && mgr.isRunning()) {

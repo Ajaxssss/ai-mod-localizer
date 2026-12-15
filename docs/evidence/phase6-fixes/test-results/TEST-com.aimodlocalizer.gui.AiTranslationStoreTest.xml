@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aimodlocalizer.gui.AiTranslationStoreTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-15T19:00:50.610Z" hostname="QROYS" time="1.361">
+  <properties/>
+  <testcase name="corruptExistingFileIsBackedUpAndRebuilt(Path)" classname="com.aimodlocalizer.gui.AiTranslationStoreTest" time="0.03"/>
+  <testcase name="writesFlatUtf8JsonUnderNamespaceDir(Path)" classname="com.aimodlocalizer.gui.AiTranslationStoreTest" time="0.017"/>
+  <testcase name="retainKeysOnCorruptFileReturnsEmptyAndDoesNotThrow(Path)" classname="com.aimodlocalizer.gui.AiTranslationStoreTest" time="0.012"/>
+  <testcase name="retainKeysOnMissingFileDoesNothingAndAllRemovedLeavesEmptyObject(Path)" classname="com.aimodlocalizer.gui.AiTranslationStoreTest" time="0.02"/>
+  <testcase name="retainKeysRemovesOnlyMissingKeysWithoutAddingOrOverwriting(Path)" classname="com.aimodlocalizer.gui.AiTranslationStoreTest" time="0.036"/>
+  <testcase name="humanZhCnFileIsNeverTouched(Path)" classname="com.aimodlocalizer.gui.AiTranslationStoreTest" time="0.018"/>
+  <testcase name="concurrentMergesAndRetainsOnSameNamespaceStayValid(Path)" classname="com.aimodlocalizer.gui.AiTranslationStoreTest" time="1.153"/>
+  <testcase name="invalidNamespacesAreRejectedToPreventPathTraversal(Path)" classname="com.aimodlocalizer.gui.AiTranslationStoreTest" time="0.007"/>
+  <testcase name="metaSidecarTracksSourceHashPerWrittenKeyAndCleansRemovedKeys(Path)" classname="com.aimodlocalizer.gui.AiTranslationStoreTest" time="0.042"/>
+  <testcase name="mergeKeepsOldKeysAndOverridesSameKeys(Path)" classname="com.aimodlocalizer.gui.AiTranslationStoreTest" time="0.016"/>
+  <testcase name="emptyTranslationsDoNotWriteFile(Path)" classname="com.aimodlocalizer.gui.AiTranslationStoreTest" time="0.004"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
