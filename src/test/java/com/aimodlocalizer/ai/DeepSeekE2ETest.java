@@ -38,15 +38,20 @@ class DeepSeekE2ETest {
 	private static final String MODEL = "deepseek-chat";
 
 	/**
-	 * 输入覆盖规格要求的全部保留物：{@code %s}（无索引）、{@code %1$s}（有索引）、
-	 * {@code %d}（与 {@code %s} 组成无索引顺序校验）、{@code §x} hex 格式码、{@code \n} 换行。
+	 * 输入覆盖各类保留物：{@code %s}（单个无索引）、{@code %d}（单个无索引）、有索引
+	 * {@code %1$s}/{@code %2$s}（可重排）、{@code §x} hex 格式码、{@code \n} 换行。
+	 *
+	 * <p>注意：无索引占位符顺序一致性的「拦截能力」已由 {@link TranslationValidatorTest} 的确定性单测覆盖
+	 * （{@code %s %d} → {@code %d %s} 判失败）；本 e2e 只验证真实端到端翻译与各类保留物的保留，
+	 * 故刻意避免同句混排不同类型的无索引占位符（LLM 翻译时易因语序交换顺序，非确定性）。</p>
 	 */
 	private static Map<String, String> entries() {
 		LinkedHashMap<String, String> m = new LinkedHashMap<>();
-		m.put("e2e.greeting", "Hello %s, %1$s again");
-		m.put("e2e.combat", "Kill %s with %d damage");
-		m.put("e2e.colored", "§x§R§R§G§G§B§BColored name");
-		m.put("e2e.multiline", "Line one\nLine two");
+		m.put("e2e.greeting", "Hello %s");                   // 单个无索引占位符 %s
+		m.put("e2e.damage", "Deal %d damage");               // 单个无索引占位符 %d
+		m.put("e2e.indexed", "%1$s attacked %2$s");          // 有索引占位符（可重排）
+		m.put("e2e.colored", "§x§R§R§G§G§B§BColored name");  // 格式码 §
+		m.put("e2e.multiline", "Line one\nLine two");        // 换行 \n
 		return m;
 	}
 
