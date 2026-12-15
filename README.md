@@ -67,7 +67,7 @@
 ## 5. API Key 与隐私
 
 - **API Key 存在哪？**
-  - **Windows（正式支持）**：用系统 DPAPI（`crypt32.dll`，仅当前 Windows 用户可解密）加密保存到 `config/ai_mod_localizer/credentials.dat`，**不落明文、不进日志**；重启游戏自动读回，无需重输。文件损坏/换 Windows 用户无法解密时自动隔离为 `.corrupt.bak` 并提示重新输入。
+  - **Windows（正式支持）**：用系统 DPAPI（`crypt32.dll`，仅当前 Windows 用户可解密）加密保存到 `config/ai_mod_localizer/credentials.dat`，**不落明文、不进日志**；重启游戏自动读回，无需重输（实机重启读回见验收表第 2 条）。文件损坏/换 Windows 用户无法解密时自动隔离为 `.corrupt.bak` 并提示重新输入。
   - **macOS / Linux（可用，但非正式支持）**：可用，但 API Key **仅保存在本次运行内存**，每次重启游戏都需重新输入。
 - **会发送什么？** 翻译时只把你配置的 AI 服务商所需的**英文原文/待译条目**发送到**你自己填写的 Base URL**；不会上传 Mod 文件、不会上传你的中文译文。
 - **遥测/统计？** 无。本模组不包含任何遥测、统计、广告或第三方上报；唯一的外发请求就是你配置的 AI 翻译接口（以及你在设置页主动点击的「测试连接」）。

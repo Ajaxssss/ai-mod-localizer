@@ -7,6 +7,8 @@
 - **macOS / Linux**：可运行，但 API Key 仅本次运行内存，重启游戏需重新输入（Windows 才走 DPAPI 持久化）；mac/Linux 未做正式验收。
 - **1.21.x 不支持**：无档案/产物，代码使用 26.x API。后续版本再评估。
 - **仅支持目标语言 `zh_cn`（简体中文）**：`zh_tw`、`ja` 等多语言未实现。
+- **无 Mod Menu 的整合包启动未实机实测**：设计上 Mod Menu 为可选依赖——`AimlModMenuEntry implements ModMenuApi` 是独立类、只有 `fabric.mod.json` 的 `modmenu` entrypoint 指向它，`client` entrypoint（`AimlGuiClient`）不再 implements `ModMenuApi`，因此未安装 Mod Menu 时该类不会被加载、不会出现 `NoClassDefFoundError`；但**尚未在无 Mod Menu 的干净实例实测**。建议验证方式：临时把整合包 `mods/` 下的 `modmenu-*.jar` 移走，启动 MC 26.4 整合包，确认正常进入标题界面、无崩溃、`logs/latest.log` 无 `NoClassDefFoundError`/`ClassNotFoundException`，且 `/aiml` 仍可打开 GUI（对应验收表可选项 (0)）。
+- **AUTO「自动翻译」模式实际执行态未实机实测**：三模式分流逻辑（ASK/AUTO_TRANSLATE/NOTIFY_ONLY、缺 Key/队列忙降级通知、决策去重）仅有单元测试/编排器逻辑级与开发客户端 ASK 冒烟验证；**AUTO 模式在真实游戏内、真实 API Key 下自动提交翻译队列并跑完**的实际执行态未实机实测。建议验证方式：配好有效 Key、AI 设置切到「自动翻译」并保存，准备一个待译/有更新的 Mod，重扫/重启确认无需点「开始汉化」即入队并完成（验收表第 7 条已注明含「切到自动翻译模式实际跑一次」）。
 
 ## 2. 功能行为相关（Phase 5 遗留，已修复一部分）
 - ~~首启播种后当次列表仍显示「新 Mod」~~：**1.0.0 已修**（`ScanAnalysis.withModsDone` 刷新缓存 diff，当次即显示「无更新」）。

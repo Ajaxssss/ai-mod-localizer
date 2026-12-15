@@ -250,3 +250,12 @@
 - **测试**：225 → 229（228 passed + 1 skipped，0 failed）：429 限流恢复（TranslationManagerTest，首次 429→重试成功且保留历史/已完成译文）、大规模性能（LargeScalePerformanceTest：150 Mod×2 ns×90 键 分析与规划秒级）、N6 首启播种当次显示（ScanAnalysis.withModsDone + Decision.seededModIds/cleanedModIds，冒烟截图列表显示「更新: 无更新」）。
 - **验证**：`./gradlew clean build test` 成功；`runClient`（AIML_GUI_SMOKE=1）EXIT=0 7 张截图（docs/evidence/phase6）；`-Pmc=26.3/26.2/26.1.2/26.1 build` 全部 BUILD SUCCESSFUL（编译级，未实测）；`build/libs/ai-mod-localizer-1.0.0.jar` sha256=4789b72d675e09ec9ee9792e09c35af8895926c5301eb1aeddf0503b259afe56。
 - **遗留**：低版本仅编译级未实机；甲方真实整合包 8 条实测待执行（docs/release-acceptance-1.0.0.md 表格）；见 docs/known-issues.md。
+
+## 2026-12-16 - Phase 6d 小收尾（文档补标 + jar 内 LICENSE）
+
+- `docs/known-issues.md` 增「无 Mod Menu 的整合包启动未实机实测（含临时移走 modmenu jar 验法）」「AUTO 自动翻译模式实际执行态未实机实测」。
+- `docs/release-acceptance-1.0.0.md`：增可选项 (0) 无 Mod Menu 启动；第 7 条注明含「切自动翻译模式实际跑一次」；新增 §2.1 测试素材建议（改 1 条英文 / 只改版本号 / 中途强杀续译 / 人工译文与删键清理最小操作 + 判读）；§3 注未实测项；§4 更新 sha256/大小/许可文件行。
+- `build.gradle`：`jar { from('LICENSE') { into 'META-INF' } }`（产物内含 `META-INF/LICENSE`）；`mcProfileFile` 改为统一 `providers.fileContents(...).get()` try/catch（不再 `.asFile.exists()`）；删除 `test` 任务残留空 if 块。
+- `README.md` §5「重启游戏自动读回」加「（实机重启读回见验收表第 2 条）」；新增 `docs/evidence/phase6/README.md` 索引 + `build-26.4.log` / `build-26.3.log`。
+- 验证：`./gradlew clean build` BUILD SUCCESSFUL（229 tests / 228 passed / 1 skipped / 0 failed）；`-Pmc=26.3 build` BUILD SUCCESSFUL；`build/libs/` 仅 `ai-mod-localizer-1.0.0.jar`（313372 bytes，sha256 `1ef9cdd985b51334164ae0c2ef363f4390a0391a0b73473619cf46641bf4c280`），`META-INF/LICENSE` 可见；未打 tag、未组装发布包（待甲方 8 条实测后按流程发布）。
+

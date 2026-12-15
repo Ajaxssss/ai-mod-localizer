@@ -12,12 +12,17 @@ plugins {
 def mcProfileName = (findProperty('mc') ?: '26.4').toString().trim()
 def mcProfilesDir = layout.projectDirectory.dir('gradle/mc')
 def mcProfileFile = mcProfilesDir.file("${mcProfileName}.properties")
-if (!mcProfileFile.asFile.exists()) {
+// 统一通过 providers.fileContents 读取档案文本（配置缓存会追踪该文件内容；文件不存在时 get() 失败，
+// 统一转成带可选档案列表的 GradleException；不再单独调用 mcProfileFile.asFile.exists()）。
+def mcProfileText
+try {
+	mcProfileText = providers.fileContents(mcProfileFile).asText.get()
+} catch (Exception e) {
 	def available = mcProfilesDir.asFile.listFiles()?.findAll { it.name.endsWith('.properties') }?.collect { it.name - '.properties' }?.sort() ?: []
 	throw new GradleException("未知 MC 版本档案 -Pmc=${mcProfileName}；可选档案: ${available}")
 }
 def mcProps = new Properties()
-mcProps.load(new StringReader(providers.fileContents(mcProfileFile).asText.get()))
+mcProps.load(new StringReader(mcProfileText))
 def mcVersion = mcProps.getProperty('minecraft_version').trim()
 def loaderVersion = mcProps.getProperty('loader_version').trim()
 def fabricApiVersion = mcProps.getProperty('fabric_api_version').trim()
@@ -113,6 +118,10 @@ java {
 // （不生成 -sources.jar：源码包内也含 fabric.mod.json，误拷进 mods/ 会与本体形成重复 Mod）
 jar {
 	archiveFileName = "ai-mod-localizer-${project.version}${mcArtifactSuffix}.jar"
+	// MIT 合规：把根 LICENSE 一并打进产物 jar 的 META-INF/LICENSE（发布包根目录也保留 LICENSE）
+	from('LICENSE') {
+		into 'META-INF'
+	}
 	// src/client/resources/.gitkeep 只用于让客户端资源目录存在，不打进产物
 	exclude '.gitkeep'
 }
@@ -138,9 +147,7 @@ tasks.register('mcProfile') {
 }
 
 // 单元测试运行在 JUnit Platform 上（JUnit Jupiter 6.x；测试源码位于 src/test/java）
+// 单元测试为纯 Java、不依赖 MC 版本（低版本档案 build 也会跑同一套测试；正式全量以默认 26.4 档案为准）
 tasks.named('test') {
 	useJUnitPlatform()
-	if (mcProfileName != '26.4') {
-		// 低版本档案只做编译级兼容验证；单元测试为纯 Java，不依赖 MC 版本，统一在默认 26.4 档案跑全量
-	}
 }
