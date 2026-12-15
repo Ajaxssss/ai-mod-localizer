@@ -1,0 +1,21 @@
+xargs: environment is too large for exec
+Calculating task graph as no cached configuration is available for tasks: test
+
+> Configure project :
+Fabric Loom: 1.19.7
+
+> Task :processTestResources NO-SOURCE
+> Task :processClientResources UP-TO-DATE
+> Task :processResources UP-TO-DATE
+> Task :compileJava
+> Task :classes
+> Task :compileClientJava
+> Task :clientClasses
+> Task :compileTestJava
+> Task :testClasses
+> Task :test
+
+BUILD SUCCESSFUL in 44s
+6 actionable tasks: 4 executed, 2 up-to-date
+Configuration cache entry stored.
+EXIT=0

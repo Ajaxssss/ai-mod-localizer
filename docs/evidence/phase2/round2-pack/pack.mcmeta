@@ -1,0 +1,10 @@
+{
+  "pack": {
+    "description": "AI Mod Localizer 中文翻译资源包",
+    "min_format": [
+      104,
+      0
+    ],
+    "max_format": 104
+  }
+}

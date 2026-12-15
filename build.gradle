@@ -1,0 +1,78 @@
+plugins {
+	// 26.1+ 使用 net.fabricmc.fabric-loom（非旧的 'fabric-loom' / 'fabric-loom-remap'）
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+// 26.4 游戏未混淆：没有 mappings 行，也没有 modImplementation / remapJar。
+// Loom 会自动注入 Minecraft 与 Mojang/Fabric 所需的仓库。
+repositories {
+	// 仅开发环境使用：Mod Menu 仓库（提供游戏内模组列表界面，方便在开发客户端里直观确认模组已加载）。
+	// 该依赖只通过 runtimeOnly 引入运行期，不会进入编译类路径，也不会打进 build/libs 产物。
+	maven {
+		name = "TerraformersMC"
+		url = "https://maven.terraformersmc.com/releases/"
+	}
+}
+
+loom {
+	// 将客户端代码拆到独立的 src/client 源集，避免客户端类进入服务端环境
+	splitEnvironmentSourceSets()
+
+	// 声明本 Mod 由 main + client 两个源集共同组成
+	mods {
+		"ai_mod_localizer" {
+			sourceSet sourceSets.main
+			sourceSet sourceSets.client
+		}
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+
+	// Fabric API（编译 + 运行都可用，最终会作为外部依赖声明在 fabric.mod.json 里）
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+	// 仅开发运行环境：Mod Menu（客户端模组列表界面），与甲方整合包内版本一致。
+	// runtimeOnly 不会进入编译类路径、不会打进 build/libs 产物 jar，也不会写入 fabric.mod.json 的 depends。
+	// 游戏内可通过标题界面的 Mods 按钮 -> 列表中的 AI Mod Localizer 直观确认本模组已加载。
+	runtimeOnly "com.terraformersmc:modmenu:22.0.0-rc.1"
+
+	// 单元测试（仅测试类路径，不进入产物 jar）。Gson 由 Minecraft 的库依赖传递提供（2.15.0），无需额外声明。
+	testImplementation platform("org.junit:junit-bom:6.1.3")
+	testImplementation "org.junit.jupiter:junit-jupiter"
+	testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+}
+
+// 打包资源时把 fabric.mod.json 里的 ${version} 展开为 gradle.properties 中的 version
+processResources {
+	def version = project.version
+	inputs.property "version", version
+
+	filesMatching("fabric.mod.json") {
+		expand "version": version
+	}
+}
+
+// 26.4 要求 Java 25
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+}
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
+
+// build/libs/ 只产出一个可安装 jar（不生成 -sources.jar：源码包内也含 fabric.mod.json，
+// 若被误拷进 mods/ 会与本体形成重复 Mod 导致加载被拦截；只保留一个产物最稳妥）
+jar {
+	// src/client/resources/.gitkeep 只用于让客户端资源目录存在（消除开发运行期 class path 警告），不打进产物
+	exclude '.gitkeep'
+}
+
+// 单元测试运行在 JUnit Platform 上（JUnit Jupiter 6.x；测试源码位于 src/test/java）
+tasks.named('test') {
+	useJUnitPlatform()
+}

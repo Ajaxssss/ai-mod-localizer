@@ -1,0 +1,222 @@
+[21:49:51] [main/INFO] (FabricLoader/GameProvider) Loading Minecraft 26.4 with Fabric Loader 0.20.1
+[21:49:51] [main/INFO] (FabricLoader/Mappings) Mappings not present!
+[21:49:51] [main/INFO] (FabricLoader) Loading 55 mods:
+	- ai_mod_localizer 0.1.0
+	- fabric-advancement-api-v1 1.0.11+766e951b72
+	- fabric-api 0.169.4+26.4
+	- fabric-api-base 2.1.2+59cb0b3ba2
+	- fabric-api-lookup-api-v1 2.0.31+24b2efa972
+	- fabric-biome-api-v1 20.2.9+2519ef3672
+	- fabric-block-api-v1 3.2.0+766e951b72
+	- fabric-block-getter-api-v2 2.0.15+42ae23a172
+	- fabric-client-gametest-api-v1 6.0.26+fae1020b72
+	- fabric-command-api-v2 4.0.5+ba26b90c72
+	- fabric-content-registries-v0 16.0.2+54692e6972
+	- fabric-convention-tags-v2 4.12.5+ce9cbd3f72
+	- fabric-crash-report-info-v1 1.0.11+24b2efa972
+	- fabric-creative-tab-api-v1 5.0.32+766e951b72
+	- fabric-data-attachment-api-v1 2.2.53+69b0445972
+	- fabric-data-generation-api-v1 28.0.15+a287670172
+	- fabric-debug-api-v1 1.0.12+dc58e40672
+	- fabric-dimensions-v1 5.1.29+766e951b72
+	- fabric-entity-events-v1 6.0.11+766e951b72
+	- fabric-events-interaction-v0 5.3.23+766e951b72
+	- fabric-game-rule-api-v1 5.0.4+a287670172
+	- fabric-gametest-api-v1 4.0.54+24b2efa972
+	- fabric-item-api-v1 15.0.6+766e951b72
+	- fabric-key-mapping-api-v1 2.1.4+4382210272
+	- fabric-lifecycle-events-v1 4.1.15+766e951ba2
+	- fabric-loot-api-v3 4.0.19+766e951b72
+	- fabric-menu-api-v1 2.0.48+a287670172
+	- fabric-message-api-v1 7.1.4+766e951b72
+	- fabric-mod-protocol-api-v1 1.0.6+7459749272
+	- fabric-model-loading-api-v1 8.1.4+676b821d72
+	- fabric-networking-api-v1 6.4.10+76502a6c72
+	- fabric-object-builder-api-v1 25.0.18+766e951b72
+	- fabric-particles-v1 5.0.42+766e951b72
+	- fabric-permission-api-v1 2.0.6+25a25de172
+	- fabric-recipe-api-v1 10.0.25+766e951b72
+	- fabric-registry-sync-v0 8.1.14+e21f894972
+	- fabric-renderer-api-v1 18.0.3+8eb8180072
+	- fabric-renderer-indigo 10.0.3+7677376772
+	- fabric-rendering-fluids-v1 7.0.2+9745379772
+	- fabric-rendering-v1 30.0.3+766e951b72
+	- fabric-resource-conditions-api-v1 7.0.3+a287670172
+	- fabric-resource-loader-v0 3.3.36+4fc5413f72
+	- fabric-resource-loader-v1 3.1.8+3a27814372
+	- fabric-screen-api-v1 6.0.8+766e951ba2
+	- fabric-serialization-api-v1 2.0.13+c31dc04672
+	- fabric-sound-api-v1 2.0.11+24b2efa972
+	- fabric-tag-api-v1 2.1.20+24b2efa972
+	- fabric-transfer-api-v1 8.0.40+e9f5732772
+	- fabric-transitive-access-wideners-v1 9.0.8+fae1020b72
+	- fabricloader 0.20.1
+	- java 25
+	- minecraft 26.4
+	- mixinextras 0.5.5
+	- modmenu 22.0.0-rc.1
+	   \-- placeholder-api 3.2.0+26.3
+[21:49:51] [main/INFO] (FabricLoader/Mixin) SpongePowered MIXIN Subsystem Version=0.8.7 Source=file:/C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc/sponge-mixin/0.17.5+mixin.0.8.7/cef8519a91129d0c21fa03bb9378f0e8ca810e5/sponge-mixin-0.17.5+mixin.0.8.7.jar Service=Knot/Fabric Env=CLIENT
+[21:49:53] [main/INFO] (FabricLoader/MixinExtras|Service) Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.5).
+[21:49:54] [Datafixer Bootstrap #0/INFO] (Minecraft) 312 Datafixer optimizations took 387 milliseconds
+[21:50:03] [Render thread/INFO] (Minecraft) Environment: Environment[discoveryUrl=https://discovery.minecraftservices.com/minecraft/client, name=PROD]
+[21:50:03] [Render thread/INFO] (Minecraft) Setting user: Player543
+[21:50:03] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] main entrypoint initialized (mod id: ai_mod_localizer)
+[21:50:03] [Render thread/INFO] (Indigo) [Indigo] Registering Indigo renderer!
+[21:50:03] [Render thread/INFO] (Mod Menu/Update Checker) Checking mod updates...
+[21:50:03] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] client entrypoint initialized (environment: CLIENT)
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan summary | mods=55 (types={builtin=2, fabric=53}, origins={NESTED=1, PATH=54}) withLanguage=9 namespaces=9 enKeys=9559 translated=661 untranslated=8898 coverage=6.91% issues=0 duration=130ms
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | ai_mod_localizer 0.1.0 | AI Mod Localizer | type=fabric env=CLIENT origin=PATH parent=- | roots=D:\WorkBuddyTemp\WorkTop\ai-mod-localizer\build\classes\java\main,D:\WorkBuddyTemp\WorkTop\ai-mod-localizer\build\resources\main,D:\WorkBuddyTemp\WorkTop\ai-mod-localizer\build\classes\java\client,D:\WorkBuddyTemp\WorkTop\ai-mod-localizer\build\resources\client | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-advancement-api-v1 1.0.11+766e951b72 | Fabric Advancement API (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-advancement-api-v1/1.0.11+766e951b72/cdc40f6d928a8db919d7ae57a77d5e55240b76ef/fabric-advancement-api-v1-1.0.11+766e951b72.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-api 0.169.4+26.4 | Fabric API | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-api/0.169.4+26.4/c2730283756428794d1f7c779139f44882f0bc78/fabric-api-0.169.4+26.4.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-api-base 2.1.2+59cb0b3ba2 | Fabric API Base | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-api-base/2.1.2+59cb0b3ba2/b564ea939a8729e174974fef5fcc79310e74f7fb/fabric-api-base-2.1.2+59cb0b3ba2.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-api-lookup-api-v1 2.0.31+24b2efa972 | Fabric API Lookup API (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-api-lookup-api-v1/2.0.31+24b2efa972/4db3a1c4c6573a7ee3d33c95efe58ec46f95c698/fabric-api-lookup-api-v1-2.0.31+24b2efa972.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-biome-api-v1 20.2.9+2519ef3672 | Fabric Biome API (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-biome-api-v1/20.2.9+2519ef3672/edade75a970e00bf29b7090cc04b1716f536cad7/fabric-biome-api-v1-20.2.9+2519ef3672.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-block-api-v1 3.2.0+766e951b72 | Fabric Block API (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-block-api-v1/3.2.0+766e951b72/efd74b3e7f4c357a5ae5c1b8586fce7cf15df4b7/fabric-block-api-v1-3.2.0+766e951b72.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-block-getter-api-v2 2.0.15+42ae23a172 | Fabric BlockGetter API (v2) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-block-getter-api-v2/2.0.15+42ae23a172/fda4358f7988774695a7eb79612b6085440d2de6/fabric-block-getter-api-v2-2.0.15+42ae23a172.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-client-gametest-api-v1 6.0.26+fae1020b72 | Fabric Client Game Test API (v1) | type=fabric env=CLIENT origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-client-gametest-api-v1/6.0.26+fae1020b72/b9f1033aaf7f68a91d75b33acff4fb5587259f5d/fabric-client-gametest-api-v1-6.0.26+fae1020b72.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-command-api-v2 4.0.5+ba26b90c72 | Fabric Command API (v2) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-command-api-v2/4.0.5+ba26b90c72/a0ea2acd3c568083a207280276ed6337382e69f1/fabric-command-api-v2-4.0.5+ba26b90c72.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-content-registries-v0 16.0.2+54692e6972 | Fabric Content Registries (v0) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-content-registries-v0/16.0.2+54692e6972/314dd83d9e2a8806bf5e1ba7199b91f459ff8b9c/fabric-content-registries-v0-16.0.2+54692e6972.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-convention-tags-v2 4.12.5+ce9cbd3f72 | Fabric Convention Tags (v2) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-convention-tags-v2/4.12.5+ce9cbd3f72/2a8f2a6a3c1adcbc6cbb2b85dccf793d0bcec9c7/fabric-convention-tags-v2-4.12.5+ce9cbd3f72.jar!/ | namespaces=1 en=524 translated=486 untranslated=38 coverage=92.75% status=PARTIAL
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan namespace | fabric-convention-tags-v2 :: fabric-convention-tags-v2 | en=524 translated=486 missing=38 empty=0 sameAsEnglish=0 extraChinese=33 coverage=92.75% status=PARTIAL
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-crash-report-info-v1 1.0.11+24b2efa972 | Fabric Crash Report Info (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-crash-report-info-v1/1.0.11+24b2efa972/4ba5575a4129d3a77d050f5e6df420ff74e7a699/fabric-crash-report-info-v1-1.0.11+24b2efa972.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-creative-tab-api-v1 5.0.32+766e951b72 | Fabric Creative Tab API (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-creative-tab-api-v1/5.0.32+766e951b72/55ca9c5741cdef57a7584a11679527ec4b9ec02a/fabric-creative-tab-api-v1-5.0.32+766e951b72.jar!/ | namespaces=1 en=1 translated=1 untranslated=0 coverage=100.00% status=COMPLETE
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan namespace | fabric-creative-tab-api-v1 :: fabric | en=1 translated=1 missing=0 empty=0 sameAsEnglish=0 extraChinese=0 coverage=100.00% status=COMPLETE
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-data-attachment-api-v1 2.2.53+69b0445972 | Fabric Data Attachment API (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-data-attachment-api-v1/2.2.53+69b0445972/7adc135d31d5c856aa000f7f90a81359383a5b51/fabric-data-attachment-api-v1-2.2.53+69b0445972.jar!/ | namespaces=1 en=12 translated=9 untranslated=3 coverage=75.00% status=PARTIAL
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan namespace | fabric-data-attachment-api-v1 :: fabric-data-attachment-api-v1 | en=12 translated=9 missing=3 empty=0 sameAsEnglish=0 extraChinese=0 coverage=75.00% status=PARTIAL
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-data-generation-api-v1 28.0.15+a287670172 | Fabric Data Generation API (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-data-generation-api-v1/28.0.15+a287670172/1cb22bb55f77beb953d801b9095f950eaef03205/fabric-data-generation-api-v1-28.0.15+a287670172.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-debug-api-v1 1.0.12+dc58e40672 | Fabric Debug API (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-debug-api-v1/1.0.12+dc58e40672/eff33836793c377ae6cdf904211658cd149a0896/fabric-debug-api-v1-1.0.12+dc58e40672.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-dimensions-v1 5.1.29+766e951b72 | Fabric Dimensions API (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-dimensions-v1/5.1.29+766e951b72/4edabdaf5b4329fe802da495863c59cdc58c2f4e/fabric-dimensions-v1-5.1.29+766e951b72.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-entity-events-v1 6.0.11+766e951b72 | Fabric Entity Events (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-entity-events-v1/6.0.11+766e951b72/48b66bb8b875a25c46f1c8571f40e8ce4d49af9a/fabric-entity-events-v1-6.0.11+766e951b72.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-events-interaction-v0 5.3.23+766e951b72 | Fabric Events Interaction (v0) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-events-interaction-v0/5.3.23+766e951b72/d3f08a6b305502edf5dce88a89b2ff80013be8a9/fabric-events-interaction-v0-5.3.23+766e951b72.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-game-rule-api-v1 5.0.4+a287670172 | Fabric Game Rule API (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-game-rule-api-v1/5.0.4+a287670172/f683a68c822f1145af1dfabffb6eb435e9de8aa1/fabric-game-rule-api-v1-5.0.4+a287670172.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-gametest-api-v1 4.0.54+24b2efa972 | Fabric Game Test API (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-gametest-api-v1/4.0.54+24b2efa972/67e49365cb0b0ec753d9dda771ced1076b9cbbab/fabric-gametest-api-v1-4.0.54+24b2efa972.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-item-api-v1 15.0.6+766e951b72 | Fabric Item API (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-item-api-v1/15.0.6+766e951b72/271edfe4e177a9c64d977e293f5939860e439911/fabric-item-api-v1-15.0.6+766e951b72.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-key-mapping-api-v1 2.1.4+4382210272 | Fabric Key Mapping API (v1) | type=fabric env=CLIENT origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-key-mapping-api-v1/2.1.4+4382210272/4b28a51bbab24f0b03231ba8c7372abd835d7683/fabric-key-mapping-api-v1-2.1.4+4382210272.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-lifecycle-events-v1 4.1.15+766e951ba2 | Fabric Lifecycle Events (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-lifecycle-events-v1/4.1.15+766e951ba2/af1787209864368da7657422f07bf98fb0ecd52d/fabric-lifecycle-events-v1-4.1.15+766e951ba2.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-loot-api-v3 4.0.19+766e951b72 | Fabric Loot API (v3) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-loot-api-v3/4.0.19+766e951b72/72c511d75094b3f4514b35f1f25f2fc99e4d76e4/fabric-loot-api-v3-4.0.19+766e951b72.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-menu-api-v1 2.0.48+a287670172 | Fabric Menu API (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-menu-api-v1/2.0.48+a287670172/34eb47bb3c0d7ba1a451789b9d865802e64ae12f/fabric-menu-api-v1-2.0.48+a287670172.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-message-api-v1 7.1.4+766e951b72 | Fabric Message API (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-message-api-v1/7.1.4+766e951b72/65396c4b75136c117eb56fbd66c6eb9d159219c7/fabric-message-api-v1-7.1.4+766e951b72.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-mod-protocol-api-v1 1.0.6+7459749272 | Fabric Mod Protocol API (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-mod-protocol-api-v1/1.0.6+7459749272/fd5a332bb80476bc6dd03c7c0930122d3244c84a/fabric-mod-protocol-api-v1-1.0.6+7459749272.jar!/ | namespaces=1 en=19 translated=0 untranslated=19 coverage=0.00% status=UNTRANSLATED
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan namespace | fabric-mod-protocol-api-v1 :: fabric-mod-protocol-api-v1 | en=19 translated=0 missing=19 empty=0 sameAsEnglish=0 extraChinese=0 coverage=0.00% status=UNTRANSLATED
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-model-loading-api-v1 8.1.4+676b821d72 | Fabric Model Loading API (v1) | type=fabric env=CLIENT origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-model-loading-api-v1/8.1.4+676b821d72/8fa1a7e158b5e8d26260c2b5df46f6d8e9960747/fabric-model-loading-api-v1-8.1.4+676b821d72.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-networking-api-v1 6.4.10+76502a6c72 | Fabric Networking API (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-networking-api-v1/6.4.10+76502a6c72/eea3b1d7dadd8caf30165ac573266819d8455cf9/fabric-networking-api-v1-6.4.10+76502a6c72.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-object-builder-api-v1 25.0.18+766e951b72 | Fabric Object Builder API (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-object-builder-api-v1/25.0.18+766e951b72/d9ec7209479e29efe4dcfc7d10092af3e244d8d3/fabric-object-builder-api-v1-25.0.18+766e951b72.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-particles-v1 5.0.42+766e951b72 | Fabric Particles (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-particles-v1/5.0.42+766e951b72/e66898e8a0fabafbf16001aef296bd320213fb7a/fabric-particles-v1-5.0.42+766e951b72.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-permission-api-v1 2.0.6+25a25de172 | Fabric Permission API (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-permission-api-v1/2.0.6+25a25de172/28b2bd0a57fc2729de20fb4da04ca22a86a7d9d5/fabric-permission-api-v1-2.0.6+25a25de172.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-recipe-api-v1 10.0.25+766e951b72 | Fabric Recipe API (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-recipe-api-v1/10.0.25+766e951b72/7aa0c62b0cfd308fcae6ead1266fd15e0a356240/fabric-recipe-api-v1-10.0.25+766e951b72.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-registry-sync-v0 8.1.14+e21f894972 | Fabric Registry Sync (v0) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-registry-sync-v0/8.1.14+e21f894972/369a24336161ef0cf230d89592a3dd233734e7ee/fabric-registry-sync-v0-8.1.14+e21f894972.jar!/ | namespaces=1 en=21 translated=10 untranslated=11 coverage=47.62% status=PARTIAL
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan namespace | fabric-registry-sync-v0 :: fabric-registry-sync-v0 | en=21 translated=10 missing=11 empty=0 sameAsEnglish=0 extraChinese=0 coverage=47.62% status=PARTIAL
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-renderer-api-v1 18.0.3+8eb8180072 | Fabric Renderer API (v1) | type=fabric env=CLIENT origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-renderer-api-v1/18.0.3+8eb8180072/e9d2d4f66e19c4518f62180ae33bffcbe7ab924b/fabric-renderer-api-v1-18.0.3+8eb8180072.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-renderer-indigo 10.0.3+7677376772 | Fabric Renderer - Indigo | type=fabric env=CLIENT origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-renderer-indigo/10.0.3+7677376772/404a1b720a6eb0817d1ec319047a24f23ebc854c/fabric-renderer-indigo-10.0.3+7677376772.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-rendering-fluids-v1 7.0.2+9745379772 | Fabric Rendering Fluids (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-rendering-fluids-v1/7.0.2+9745379772/fa4443191e8991f305e4d5c4080e60dea2aa9e73/fabric-rendering-fluids-v1-7.0.2+9745379772.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-rendering-v1 30.0.3+766e951b72 | Fabric Rendering (v1) | type=fabric env=CLIENT origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-rendering-v1/30.0.3+766e951b72/a2a04eb7a378b8224b981e53fc594c66fde2e822/fabric-rendering-v1-30.0.3+766e951b72.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-resource-conditions-api-v1 7.0.3+a287670172 | Fabric Resource Conditions API (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-resource-conditions-api-v1/7.0.3+a287670172/7e7c234778b52e9fd3c9156ec7514c32420efd81/fabric-resource-conditions-api-v1-7.0.3+a287670172.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-resource-loader-v0 3.3.36+4fc5413f72 | Fabric Resource Loader (v0) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-resource-loader-v0/3.3.36+4fc5413f72/1617b4ec3f76106a4ea1ae1545918e913b753ac7/fabric-resource-loader-v0-3.3.36+4fc5413f72.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-resource-loader-v1 3.1.8+3a27814372 | Fabric Resource Loader (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-resource-loader-v1/3.1.8+3a27814372/ce0915f004e55aa217dda411b23747ab5ac7617e/fabric-resource-loader-v1-3.1.8+3a27814372.jar!/ | namespaces=1 en=6 translated=6 untranslated=0 coverage=100.00% status=COMPLETE
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan namespace | fabric-resource-loader-v1 :: fabric-resource-loader-v1 | en=6 translated=6 missing=0 empty=0 sameAsEnglish=0 extraChinese=0 coverage=100.00% status=COMPLETE
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-screen-api-v1 6.0.8+766e951ba2 | Fabric Screen API (v1) | type=fabric env=CLIENT origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-screen-api-v1/6.0.8+766e951ba2/6b332fcbe3fdbb8a1b979dea92b437cf724897ee/fabric-screen-api-v1-6.0.8+766e951ba2.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-serialization-api-v1 2.0.13+c31dc04672 | Fabric Serialization API (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-serialization-api-v1/2.0.13+c31dc04672/a7fe8bf01542f3d8b65828764676c6b549b6b3b4/fabric-serialization-api-v1-2.0.13+c31dc04672.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-sound-api-v1 2.0.11+24b2efa972 | Fabric Sound API (v1) | type=fabric env=CLIENT origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-sound-api-v1/2.0.11+24b2efa972/9a0cf48ba47f448dd180eb006e39ff57ff34bcd1/fabric-sound-api-v1-2.0.11+24b2efa972.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-tag-api-v1 2.1.20+24b2efa972 | Fabric Tag API (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-tag-api-v1/2.1.20+24b2efa972/97b3330abcd74202911a70a8066e67ffe9b0ee91/fabric-tag-api-v1-2.1.20+24b2efa972.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-transfer-api-v1 8.0.40+e9f5732772 | Fabric Transfer API (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-transfer-api-v1/8.0.40+e9f5732772/87fc2fb0e1950833bfa952eb615c281bde02d6e6/fabric-transfer-api-v1-8.0.40+e9f5732772.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabric-transitive-access-wideners-v1 9.0.8+fae1020b72 | Fabric Transitive Access Wideners (v1) | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-transitive-access-wideners-v1/9.0.8+fae1020b72/8398ff12d7e821693f36a8a96bc2b920436c0efa/fabric-transitive-access-wideners-v1-9.0.8+fae1020b72.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | fabricloader 0.20.1 | Fabric Loader | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/net.fabricmc/fabric-loader/0.20.1/7c7f9831e9f27b303d5d08decb5f4258a9f03296/fabric-loader-0.20.1.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | java 25 | OpenJDK 64-Bit Server VM | type=builtin env=UNIVERSAL origin=PATH parent=- | roots=C:\Users\Alfh\AppData\Roaming\.minecraft\runtime\java-runtime-epsilon | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | minecraft 26.4 | Minecraft | type=builtin env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///D:/WorkBuddyTemp/WorkTop/ai-mod-localizer/.gradle/loom-cache/minecraftMaven/net/minecraft/minecraft-clientOnly-11758013b2/26.4/minecraft-clientOnly-11758013b2-26.4.jar!/,jar:file:///D:/WorkBuddyTemp/WorkTop/ai-mod-localizer/.gradle/loom-cache/minecraftMaven/net/minecraft/minecraft-common-11758013b2/26.4/minecraft-common-11758013b2-26.4.jar!/ | namespaces=1 en=8805 translated=0 untranslated=8805 coverage=0.00% status=UNTRANSLATED
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan namespace | minecraft :: minecraft | en=8805 translated=0 missing=8805 empty=0 sameAsEnglish=0 extraChinese=0 coverage=0.00% status=UNTRANSLATED
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | mixinextras 0.5.5 | MixinExtras | type=fabric env=UNIVERSAL origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/io.github.llamalad7/mixinextras-fabric/0.5.5/d1055b99c0ab08a8403fe2da3d79ca28e6340a76/mixinextras-fabric-0.5.5.jar!/ | namespaces=0 en=0 translated=0 untranslated=0 coverage=N/A status=NO_LANGUAGE_FILES
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | modmenu 22.0.0-rc.1 | Mod Menu | type=fabric env=CLIENT origin=PATH parent=- | roots=jar:file:///C:/Users/Alfh/.gradle/caches/modules-2/files-2.1/com.terraformersmc/modmenu/22.0.0-rc.1/d78afff988ee8d0a060485214e433d7b6e3fd486/modmenu-22.0.0-rc.1.jar!/ | namespaces=1 en=170 translated=148 untranslated=22 coverage=87.06% status=PARTIAL
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan namespace | modmenu :: modmenu | en=170 translated=148 missing=0 empty=0 sameAsEnglish=22 extraChinese=0 coverage=87.06% status=PARTIAL
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan mod | placeholder-api 3.2.0+26.3 | Placeholder API | type=fabric env=UNIVERSAL origin=NESTED parent=modmenu | roots=jar:file:///D:/WorkBuddyTemp/WorkTop/ai-mod-localizer/run/.fabric/processedMods/placeholder-api-3.2.0+26.3-cd6e08b82294c9ec.jar!/ | namespaces=1 en=1 translated=1 untranslated=0 coverage=100.00% status=COMPLETE
+[21:50:04] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] scan namespace | placeholder-api :: placeholderapi | en=1 translated=1 missing=0 empty=0 sameAsEnglish=0 extraChinese=0 coverage=100.00% status=COMPLETE
+[21:50:04] [Render thread/INFO] (Minecraft) Backend library: LWJGL version 3.4.3-snapshot
+[21:50:04] [Render thread/INFO] (Minecraft) SDL [SYSTEM]: App name: Minecraft
+[21:50:04] [Render thread/INFO] (Minecraft) SDL [SYSTEM]: App version: 26.4
+[21:50:04] [Render thread/INFO] (Minecraft) SDL [SYSTEM]: App ID: com.mojang.minecraft
+[21:50:04] [Render thread/INFO] (Minecraft) SDL [SYSTEM]: SDL revision: SDL-3.4.14-62f10da
+[21:50:05] [Render thread/INFO] (Minecraft) Enabling optional FeatureSet [AMD Buffer Marker]
+[21:50:05] [Render thread/INFO] (Minecraft) Enabling optional FeatureSet [Calibrated Timestamps]
+[21:50:05] [Render thread/INFO] (Minecraft) Enabling optional FeatureSet [EXT MultiDraw]
+[21:50:05] [Render thread/INFO] (Minecraft) Optional FeatureSet [NV Diagnostic Checkpoint] supported but device condition failed and will not be enabled
+[21:50:05] [Render thread/INFO] (Minecraft) Enabling optional FeatureSet [DXGI Surface]
+[21:50:05] [Render thread/INFO] (Minecraft) Enabling optional FeatureSet [Wireframe]
+[21:50:05] [Render thread/INFO] (Minecraft) Using graphics backend Vulkan, using drivers: 1.4.357 NVIDIA 621.47
+[21:50:05] [Render thread/INFO] (Minecraft) Using graphics device: NVIDIA GeForce RTX 4060 Laptop GPU (NVIDIA)
+[21:50:05] [Render thread/INFO] (Minecraft) Using graphics device extensions: VK_EXT_calibrated_timestamps (D), VK_KHR_synchronization2 (D), VK_KHR_external_memory_win32 (D), VK_EXT_multi_draw (D), VK_AMD_buffer_marker (D), VK_EXT_vertex_attribute_divisor (D), VK_KHR_win32_surface (I), VK_KHR_swapchain (D), VK_KHR_surface (I), VK_KHR_external_semaphore_win32 (D), VK_EXT_debug_utils (I)
+[21:50:05] [Render thread/INFO] (Minecraft) Created window using SDL video driver: windows
+[21:50:06] [Download-2/ERROR] (Minecraft) Failed to fetch user properties
+com.mojang.authlib.exceptions.InvalidCredentialsException: Status: 401
+	at knot//com.mojang.authlib.exceptions.MinecraftClientHttpException.toAuthenticationException(MinecraftClientHttpException.java:67)
+	at knot//com.mojang.authlib.services.MinecraftServicesUserApiService.fetchProperties(MinecraftServicesUserApiService.java:165)
+	at knot//net.minecraft.client.Minecraft.lambda$new$1(Minecraft.java:455)
+	at java.base/java.util.concurrent.CompletableFuture$AsyncSupply.run(CompletableFuture.java:1789)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614)
+	at java.base/java.lang.Thread.run(Thread.java:1474)
+Caused by: MinecraftClientHttpException[type=HTTP_ERROR, status=401, response=ErrorResponse[path=/player/attributes, error=null, errorMessage=null, details=null]]
+	at knot//com.mojang.authlib.minecraft.client.MinecraftClient.buildHttpException(MinecraftClient.java:186)
+	at knot//com.mojang.authlib.minecraft.client.MinecraftClient.readServiceResponse(MinecraftClient.java:163)
+	at knot//com.mojang.authlib.minecraft.client.MinecraftClient.getWithEtag(MinecraftClient.java:101)
+	at knot//com.mojang.authlib.minecraft.client.MinecraftClient.get(MinecraftClient.java:85)
+	at knot//com.mojang.authlib.services.MinecraftServicesUserApiService.fetchProperties(MinecraftServicesUserApiService.java:115)
+	... 5 more
+[21:50:07] [Render thread/INFO] (Minecraft) Reloading ResourceManager: vanilla, vanilla, ai_mod_localizer, fabric-advancement-api-v1, fabric-api, fabric-api-base, fabric-api-lookup-api-v1, fabric-biome-api-v1, fabric-block-api-v1, fabric-block-getter-api-v2, fabric-client-gametest-api-v1, fabric-command-api-v2, fabric-content-registries-v0, fabric-convention-tags-v2, fabric-crash-report-info-v1, fabric-creative-tab-api-v1, fabric-data-attachment-api-v1, fabric-data-generation-api-v1, fabric-debug-api-v1, fabric-dimensions-v1, fabric-entity-events-v1, fabric-events-interaction-v0, fabric-game-rule-api-v1, fabric-gametest-api-v1, fabric-item-api-v1, fabric-key-mapping-api-v1, fabric-lifecycle-events-v1, fabric-loot-api-v3, fabric-menu-api-v1, fabric-message-api-v1, fabric-mod-protocol-api-v1, fabric-model-loading-api-v1, fabric-networking-api-v1, fabric-object-builder-api-v1, fabric-particles-v1, fabric-permission-api-v1, fabric-recipe-api-v1, fabric-registry-sync-v0, fabric-renderer-api-v1, fabric-renderer-indigo, fabric-rendering-fluids-v1, fabric-rendering-v1, fabric-resource-conditions-api-v1, fabric-resource-loader-v0, fabric-resource-loader-v1, fabric-screen-api-v1, fabric-serialization-api-v1, fabric-sound-api-v1, fabric-tag-api-v1, fabric-transfer-api-v1, fabric-transitive-access-wideners-v1, fabricloader, modmenu, placeholder-api, file/AI_Mod_Localizer
+[21:50:07] [Download-2/INFO] (Minecraft) Could not authorize you against Realms server: java.lang.RuntimeException: Failed to parse into SignedJWT: FabricMC
+[21:50:07] [Download-2/ERROR] (Minecraft) Failed to fetch Realms feature flags
+com.mojang.realmsclient.exception.RealmsServiceException: Realms authentication error with message 'java.lang.RuntimeException: Failed to parse into SignedJWT: FabricMC'
+	at knot//com.mojang.realmsclient.client.RealmsClient.execute(RealmsClient.java:703)
+	at knot//com.mojang.realmsclient.client.RealmsClient.execute(RealmsClient.java:674)
+	at knot//com.mojang.realmsclient.client.RealmsClient.fetchFeatureFlags(RealmsClient.java:222)
+	at java.base/java.util.concurrent.CompletableFuture$AsyncSupply.run(CompletableFuture.java:1789)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614)
+	at java.base/java.lang.Thread.run(Thread.java:1474)
+[21:50:07] [Worker-Main-7/INFO] (Minecraft) Found unifont_pua-17.0.01.hex, loading
+[21:50:07] [Worker-Main-9/INFO] (Minecraft) Found unifont_all_no_pua-17.0.01.hex, loading
+[21:50:08] [Worker-Main-11/INFO] (Minecraft) Found unifont_jp_patch-17.0.01.hex, loading
+[21:50:09] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] pack publish | skipped reason=translations-dir-missing note=existing-pack-remains-enabled
+[21:50:09] [Render thread/INFO] (Minecraft) OpenAL initialized on device OpenAL Soft on FxSound Speakers (FxSound Audio Enhancer)
+[21:50:09] [Render thread/INFO] (Minecraft) Sound engine started
+[21:50:09] [Render thread/INFO] (Minecraft) Created: 512x256x0 minecraft:textures/atlas/particles.png-atlas
+[21:50:09] [Render thread/INFO] (Minecraft) Created: 256x128x0 minecraft:textures/atlas/celestials.png-atlas
+[21:50:09] [Render thread/INFO] (Minecraft) Created: 128x128x0 minecraft:textures/atlas/decorated_pot.png-atlas
+[21:50:09] [Render thread/INFO] (Minecraft) Created: 512x256x0 minecraft:textures/atlas/paintings.png-atlas
+[21:50:09] [Render thread/INFO] (Minecraft) Created: 1024x512x0 minecraft:textures/atlas/shield_patterns.png-atlas
+[21:50:09] [Render thread/INFO] (Minecraft) Created: 1024x512x0 minecraft:textures/atlas/banner_patterns.png-atlas
+[21:50:09] [Render thread/INFO] (Minecraft) Created: 2048x2048x4 minecraft:textures/atlas/blocks.png-atlas
+[21:50:10] [Render thread/INFO] (Minecraft) Created: 1024x512x0 minecraft:textures/atlas/items.png-atlas
+[21:50:10] [Render thread/INFO] (Minecraft) Created: 1024x1024x0 minecraft:textures/atlas/gui.png-atlas
+[21:50:10] [Render thread/INFO] (Minecraft) Created: 128x64x0 minecraft:textures/atlas/map_decorations.png-atlas
+[21:50:10] [Render thread/INFO] (Minecraft) Created: 512x512x0 minecraft:textures/atlas/chest.png-atlas
+[21:50:10] [Render thread/INFO] (Minecraft) Created: 512x512x0 minecraft:textures/atlas/shulker_boxes.png-atlas
+[21:50:10] [Signaling/WARN] (Minecraft) Signaling authentication rejected; reconnect disabled for this service
+java.util.concurrent.CompletionException: MinecraftClientHttpException[type=HTTP_ERROR, status=401, response=null]
+	at java.base/java.util.concurrent.CompletableFuture.wrapInCompletionException(CompletableFuture.java:323)
+	at java.base/java.util.concurrent.CompletableFuture.encodeThrowable(CompletableFuture.java:359)
+	at java.base/java.util.concurrent.CompletableFuture.completeThrowable(CompletableFuture.java:364)
+	at java.base/java.util.concurrent.CompletableFuture$UniApply.tryFire(CompletableFuture.java:670)
+	at java.base/java.util.concurrent.CompletableFuture.postComplete(CompletableFuture.java:531)
+	at java.base/java.util.concurrent.CompletableFuture.postFire(CompletableFuture.java:635)
+	at java.base/java.util.concurrent.CompletableFuture$UniWhenComplete.tryFire(CompletableFuture.java:865)
+	at java.base/java.util.concurrent.CompletableFuture$Completion.exec(CompletableFuture.java:504)
+	at java.base/java.util.concurrent.ForkJoinTask.doExec(ForkJoinTask.java:511)
+	at java.base/java.util.concurrent.ForkJoinPool$WorkQueue.topLevelExec(ForkJoinPool.java:1450)
+	at java.base/java.util.concurrent.ForkJoinPool.runWorker(ForkJoinPool.java:2019)
+	at java.base/java.util.concurrent.ForkJoinWorkerThread.run(ForkJoinWorkerThread.java:187)
+Caused by: MinecraftClientHttpException[type=HTTP_ERROR, status=401, response=null]
+	at knot//com.mojang.authlib.services.signaling.MinecraftServicesSignalingService.lambda$fetchConfiguration$2(MinecraftServicesSignalingService.java:332)
+	at java.base/java.util.concurrent.CompletableFuture$UniApply.tryFire(CompletableFuture.java:667)
+	... 8 more
+[21:50:10] [Download-2/INFO] (Minecraft) Could not authorize you against Realms server: java.lang.RuntimeException: Failed to parse into SignedJWT: FabricMC
+[21:50:10] [Download-2/ERROR] (Minecraft) Couldn't connect to realms
+com.mojang.realmsclient.exception.RealmsServiceException: Realms authentication error with message 'java.lang.RuntimeException: Failed to parse into SignedJWT: FabricMC'
+	at knot//com.mojang.realmsclient.client.RealmsClient.execute(RealmsClient.java:703)
+	at knot//com.mojang.realmsclient.client.RealmsClient.execute(RealmsClient.java:674)
+	at knot//com.mojang.realmsclient.client.RealmsClient.clientCompatible(RealmsClient.java:372)
+	at knot//com.mojang.realmsclient.RealmsAvailability.lambda$check$0(RealmsAvailability.java:48)
+	at java.base/java.util.concurrent.CompletableFuture$AsyncSupply.run(CompletableFuture.java:1789)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614)
+	at java.base/java.lang.Thread.run(Thread.java:1474)
+[21:50:40] [Render thread/INFO] (Minecraft) Stopping!

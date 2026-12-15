@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aimodlocalizer.scanner.ScanEngineTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-15T13:48:40.193Z" hostname="QROYS" time="0.08">
+  <properties/>
+  <testcase name="aggregatesAcrossNamespacesOfOneMod(Path)" classname="com.aimodlocalizer.scanner.ScanEngineTest" time="0.022"/>
+  <testcase name="allNamespacesCompleteGivesCompleteMod(Path)" classname="com.aimodlocalizer.scanner.ScanEngineTest" time="0.023"/>
+  <testcase name="emptyAndNullInputProduceEmptyResult()" classname="com.aimodlocalizer.scanner.ScanEngineTest" time="0.001"/>
+  <testcase name="sortsModsByIdAndModsWithoutLanguageFilesAreNoLanguageFiles(Path)" classname="com.aimodlocalizer.scanner.ScanEngineTest" time="0.007"/>
+  <testcase name="nullEntriesInInputListAreIgnoredAndNullModInputIsSafe(Path)" classname="com.aimodlocalizer.scanner.ScanEngineTest" time="0.004"/>
+  <testcase name="modLevelNoEnglishWhenAllNamespacesLackEnglish(Path)" classname="com.aimodlocalizer.scanner.ScanEngineTest" time="0.019"/>
+  <testcase name="aggregatesStatusByDocumentedRules()" classname="com.aimodlocalizer.scanner.ScanEngineTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

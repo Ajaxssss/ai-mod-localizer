@@ -1,0 +1,24 @@
+xargs: environment is too large for exec
+Reusing configuration cache.
+> Task :validateAccessWidener NO-SOURCE
+> Task :clean
+> Task :processTestResources NO-SOURCE
+> Task :processIncludeJars
+> Task :processClientResources
+> Task :processResources
+> Task :compileJava
+> Task :classes
+> Task :compileClientJava
+> Task :clientClasses
+> Task :jar
+> Task :assemble
+> Task :compileTestJava
+> Task :testClasses
+> Task :test
+> Task :check
+> Task :build
+
+BUILD SUCCESSFUL in 5s
+9 actionable tasks: 9 executed
+Configuration cache entry reused.
+EXIT2=0

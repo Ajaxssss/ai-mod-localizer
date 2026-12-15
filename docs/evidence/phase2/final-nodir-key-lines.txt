@@ -1,0 +1,5 @@
+[21:50:03] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] main entrypoint initialized (mod id: ai_mod_localizer)
+[21:50:03] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] client entrypoint initialized (environment: CLIENT)
+[21:50:09] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] pack publish | skipped reason=translations-dir-missing note=existing-pack-remains-enabled
+[21:50:09] [Render thread/INFO] (Minecraft) Sound engine started
+[21:50:40] [Render thread/INFO] (Minecraft) Stopping!

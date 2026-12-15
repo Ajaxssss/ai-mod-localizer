@@ -1,0 +1,11 @@
+[21:42:48] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] main entrypoint initialized (mod id: ai_mod_localizer)
+[21:42:48] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] client entrypoint initialized (environment: CLIENT)
+[21:42:52] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] pack format | version=26.4 spec=Modern(min=[104,0], max=104) fallback=false
+[21:42:52] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] pack publish | inputs=3 namespaces=3 success=true path=D:\WorkBuddyTemp\WorkTop\ai-mod-localizer\run\resourcepacks\AI_Mod_Localizer keys=8 human=6 generated=0 keptPrev=2 issues=0
+[21:42:52] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] pack activate | id=file/AI_Mod_Localizer position=end selected=[file/AI_Mod_Localizer]
+[21:42:52] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] pack reload | requested=true selected=[file/AI_Mod_Localizer]
+[21:42:52] [Render thread/INFO] (Minecraft) Sound engine started
+[21:42:55] [Render thread/INFO] (Minecraft) Sound engine started
+[21:42:56] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] pack reload | requested=true success=true
+[21:42:56] [Render thread/INFO] (ai_mod_localizer) [AI Mod Localizer] pack fallback probe | lang=zh_cn ns=fabric-mod-protocol-api-v1 key=text.fabric-mod-protocol-v1.and_x_more resolved="...and %s more..." equalsEnglish=true
+[21:44:23] [Render thread/INFO] (Minecraft) Stopping!

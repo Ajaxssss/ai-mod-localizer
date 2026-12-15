@@ -1,0 +1,27 @@
+{
+	"schemaVersion": 1,
+	"id": "ai_mod_localizer",
+	"version": "${version}",
+	"name": "AI Mod Localizer",
+	"description": "用 AI 把模组文本翻成中文（0.1.0 为安装验证版，暂未提供翻译功能）",
+	"authors": [
+		"AI Mod Localizer Team"
+	],
+	"license": "All-Rights-Reserved",
+	"icon": "assets/ai_mod_localizer/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"main": [
+			"com.aimodlocalizer.AiModLocalizer"
+		],
+		"client": [
+			"com.aimodlocalizer.client.AiModLocalizerClient"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.4",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

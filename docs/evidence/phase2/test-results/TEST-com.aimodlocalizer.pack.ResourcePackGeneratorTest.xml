@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aimodlocalizer.pack.ResourcePackGeneratorTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-15T13:48:38.986Z" hostname="QROYS" time="0.581">
+  <properties/>
+  <testcase name="failuresDoNotDamageOldPack(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.093"/>
+  <testcase name="invalidNamespaceTranslationsAreRejectedByConstructor()" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.002"/>
+  <testcase name="backupCleanupFailureIsReportedButNewPackStillSucceeds(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.048"/>
+  <testcase name="rollbackWhenReplacingOldPackFailsRestoresOldPackByteForByte(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.069"/>
+  <testcase name="repeatedPublishOfSameInputProducesIdenticalPack(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.043"/>
+  <testcase name="modernWithPositiveMaxMinorPublishesAndValidatesArrayMaxFormat(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.022"/>
+  <testcase name="legacyFormatWritesPackFormatAndSupportedFormats(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.027"/>
+  <testcase name="corruptPreviousPackFileIsTreatedAsEmpty(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.067"/>
+  <testcase name="emptyInputsAndEmptyNamespacesProducePackWithoutAssets(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.022"/>
+  <testcase name="humanOverridesGenerated(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.023"/>
+  <testcase name="firstPublishCreatesPackWithMultipleNamespaces(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.038"/>
+  <testcase name="updatesKeepPreviousEntriesAndHumanCanOverrideOld(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.116"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

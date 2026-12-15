@@ -1,0 +1,159 @@
+# AI Mod Localizer · 开发记录（WORK_NOTES）
+
+> 由总监统乾坤汇总维护；每条记录引用对应成员的输入与产出。
+
+## 2026-12-15 - Phase 0 需求沟通与翻译
+
+- **Phase**：Phase 0（需求沟通与翻译，负责：译言者 communication-officer）
+- **做了什么**：把甲方原始需求整理为结构化需求文档：一句话结论、三级功能清单（必须做 / 最好做 / 以后做，每项带甲方预期效果）、硬约束清单、可勾选验收条目、待甲方拍板点。
+- **关键决策**：本期只搭 Fabric 客户端 Mod 地基并验真；AI / 翻译 / GUI 明确不做。首发 Minecraft 版本由甲方拍板，技术团队只给推荐。
+- **遇到的问题**：甲方所述"正式版26.4 / Fabric 0.20.1"与游戏目录的对应关系待技术核实 → 在 Phase 1a 实测确认一致。
+- **待办/遗留**：待甲方确认首发版本。
+
+## 2026-12-15 - Phase 1a 环境检测
+
+- **Phase**：Phase 1a（环境检测，负责：总监统乾坤实测）
+- **做了什么**：只读检测本机 Java / Gradle / Git / 网络，以及甲方游戏目录 `D:\MC\.minecraft\versions\Fabulously Optimized` 的版本 JSON 与 `mods/`。产出 `docs/environment-report.md`。
+- **关键决策**：
+  - 游戏目录实测为 Minecraft 26.4 正式版（releaseTime 2026-12-08）+ Fabric Loader 0.20.1 + Java 25 运行时；"正式版26.4 / Fabric 0.20.1"含义确认。
+  - 默认 PATH 上是 Zulu JDK 21（不能编 26.x）；改用游戏自带 `java-runtime-epsilon`（Microsoft OpenJDK 25.0.5.1，含 `javac`）作为 Gradle JVM。
+  - Gradle：本机无安装，预下载 9.8.2 到 `D:\WorkBuddyTemp\_gradle_dist`，用 JDK 25 实测 `gradle --version` 成功。
+  - 网络：Gradle 官方下载会 307 跳 GitHub Releases 导致本机超时 → 用腾讯云镜像。
+- **遇到的问题**：`services.gradle.org`、Adoptium API 直连超时；`mirrors.cloud.tencent.com`、`downloads.gradle.org` 可用。
+- **待办/遗留**：可选——日后安装独立 JDK 25（非阻塞）。
+
+## 2026-12-15 - Phase 1b 版本矩阵与首发版本推荐
+
+- **Phase**：Phase 1b（版本调研，负责：万鉴识 mc-dev-advisor）
+- **做了什么**：从 Fabric Meta / Maven、Mojang 版本 JSON、官方示例仓库、Fabric 博客与文档核实 26.4 / 26.3 / 26.2 / 26.1.x 与 1.21.11 / 1.21.1 的 Java、Loader、Fabric API、Loom、Gradle 版本矩阵；整理 26.1+ 与更早版本的 Loom 配置差异；产出 `docs/version-matrix.md`。
+- **关键决策**：
+  - 推荐首发 26.4（首选）、26.3（备选）、26.1.2（再备选）；不推荐 26.4.1-rc-2（RC）、1.21.11/1.21.1（旧 remap 体系 + Java 21）。
+  - 26.1+：插件 id `net.fabricmc.fabric-loom`，无 mappings、无 remapJar、依赖用 `implementation`；≤1.21.11：`net.fabricmc.fabric-loom-remap` + `mappings` + `modImplementation` + `remapJar`。
+  - 固定 Loom `1.19.7` 正式版（官方示例写 `1.19-SNAPSHOT`，当前解析为同一构建）；Gradle 9.8.2；Fabric API `0.169.4+26.4`。
+  - 多版本策略：26.1～26.4 共用一套构建模型，后续按 MC 版本开 Git 分支；不拆多模块；1.21.11 等旧体系单独分支。
+- **存在的问题**：Loom 1.20.2（maven `<release>`）对 26.4 兼容性未核实 → 首发不用，列为观察项；`0.169.4+26.4.1` 是否引用 26.4.1 新符号未核实 → 不首选。
+- **待办/遗留**：甲方确认首发版本。
+
+## 2026-12-15 - Phase 1c 方案翻译与甲方确认
+
+- **Phase**：Phase 1c（方案回译与确认，负责：译言者 communication-officer + 总监）
+- **做了什么**：把环境检测与推荐方案翻译成大白话汇报，给出 A/B/C 三个首发版本选项及对甲方的实际影响。
+- **关键决策**：甲方通过选项确认 **首发 Minecraft 版本 = 26.4**。版本自此锁定。
+- **遇到的问题**：无。
+- **待办/遗留**：进入 Phase 2 搭建项目。
+
+## 2026-12-15 - Phase 2 项目搭建、构建与开发客户端验证
+
+- **Phase**：Phase 2（负责：程序元 java-mod-engineer）
+- **做了什么**：
+  - 在 `D:/WorkBuddyTemp/WorkTop/ai-mod-localizer` 创建标准 Fabric 客户端 Mod 项目：`settings.gradle`、`build.gradle`、`gradle.properties`、完整 Gradle Wrapper（9.8.2）、`src/main`（`AiModLocalizer`）、`src/client`（`AiModLocalizerClient`）、`fabric.mod.json`、`icon.png`、`README.md`、`.gitignore`。
+  - `./gradlew build` 成功（首次 15m28s，主要耗时在 Loom 下载 MC 26.4 客户端/服务端与依赖；加图标后增量 1s）。
+  - 产物：`build/libs/ai-mod-localizer-0.1.0.jar`（9114 字节，sha256 `c29ed6fe23b21d55a520fd5e36492cfe092fd5eb6bc7903e7b77a2488d5cb89f`）；`ai-mod-localizer-0.1.0-sources.jar`（9291 字节）。jar 含已展开版本号的 `fabric.mod.json`、两个入口点 class、图标，**不含 ModMenu**。
+  - `./gradlew runClient` 启动成功进入标题界面并正常退出（`BUILD SUCCESSFUL in 42s`）：日志 `Loading 55 mods:` 含 `- ai_mod_localizer 0.1.0`；两条 entrypoint 日志打出；`Sound engine started`。
+- **关键决策**：
+  - Wrapper 文件取自官方 `FabricMC/fabric-example-mod@26.4`，仅把 `distributionUrl` 改为腾讯云镜像并加注释（官方地址本机超时），`gradlew.bat` 规范为 CRLF。
+  - 为满足"Mod 能在 Fabric Mod 列表显示"的 UI 级验证，`build.gradle` 增加**仅开发运行期** `runtimeOnly "com.terraformersmc:modmenu:22.0.0-rc.1"`（与甲方整合包内版本一致，仓库 `maven.terraformersmc.com`）；不进编译类路径、不进产物 jar、不写进 `fabric.mod.json` depends；README 写明如何移除。
+  - 实测确认原版 Fabric（无 ModMenu）标题界面没有 Mod 列表按钮 → 因此引入 ModMenu 做 UI 取证；截图存 `docs/evidence/`。
+  - 首次无 icon 时 ModMenu 报 "broken icon" 警告 → 补 128×128 图标与 `icon` 字段后警告消失。
+- **遇到的问题**：
+  - 首次构建耗时约 12 分钟（Loom 首次拉取 MC 26.4 与依赖）——正常，已写进 README。
+  - 加入 ModMenu 后一次 `Could not GET libraries.minecraft.net` 瞬时 DNS 失败，重试即成功。
+  - 良性警告：runClient 日志第 1 行 `Class path entries reference missing files: ...\build\resources\client`（`splitEnvironmentSourceSets()` 下 `src/client/resources` 为空、`:processClientResources NO-SOURCE`），实测无影响，未处理。
+  - `gradle.properties` 未写 `org.gradle.java.home`（避免把本机路径入库），使用前需自行设置 `JAVA_HOME` 指向 JDK 25，README 已写明。
+- **待办/遗留**：
+  - 未把产物 jar 拷入甲方整合包的 `mods/`（未获授权改游戏目录）。
+  - 仅验证到标题界面与 Mod 列表，未进入世界；未测 `runServer`（本 Mod 声明 client 环境）。
+  - 待 Phase 3 审查结果。
+
+## 2026-12-15 - Phase 3 审查、返工与复验
+
+- **Phase**：Phase 3（测试与审查 + 返工，负责：万鉴识 mc-dev-advisor、品鉴行 quality-evaluator；修改：程序元 java-mod-engineer）
+- **做了什么**：
+  - 技术审查（万鉴识，只读）：结论 **0 项 🔴 阻断**；🟡 建议——wrapper 补官方 `distributionSha256Sum`、补 LICENSE 与 contact；🔵 `.gitkeep` 消告警、收紧 API 约束。核对：构建配置符合 26.4 最佳实践；`environment: client` + `main`+`client` 入口拆分安全；产物 jar 可装入甲方整合包（无 id 冲突、不捆绑 ModMenu、`depends` 均满足整合包 Loader 0.20.1 / Fabric API 0.169.3+26.4.1）。
+  - 体验审查（品鉴行，只读）：结论 **0 项 🔴 阻断 / 7 项 🟡 / 7 项 🔵**；5 条验收在开发环境证据范围内 5/5 满足；「拷进整合包后实际显示/启动」标注需甲方实测。主要 🟡：`-sources.jar` 同含 `fabric.mod.json` 有误装成重复 Mod 的风险、README 缺安装章节与 Windows JDK 25 写法、描述为开发者措辞、硬编码版本日志、API 口径、首次欢迎页未写明、ARR 许可证说明。
+  - 总监裁定并下派返工（程序元执行）：
+    1. `gradle-wrapper.properties` 增加 `distributionSha256Sum=21bd5da2de49b642904077f38c0efdc7778e92b3ed0889392dca61b97e389607`（总监用本机已下载 zip 实算并与官方 `.sha256` 核对；实测全新 GRADLE_USER_HOME 下 Wrapper 从腾讯镜像下载并校验通过）。
+    2. 删除 `withSourcesJar()`，`build/libs/` 只保留一个可安装 jar；新增 `src/client/resources/.gitkeep` 并在 `jar{}` 中 `exclude '.gitkeep'`。
+    3. `fabric.mod.json` 的 `description` 改为玩家向文案；`AiModLocalizer` 日志去掉硬编码版本号。
+    4. README 补「安装到整合包」、Git Bash / PowerShell / CMD 三种 JDK 25 写法、首次 Narrator 欢迎页、Fabric API 口径、纯客户端联机说明、整合包更新提醒、wrapper SHA-256 说明。
+  - 未采纳项（记入遗留）：LICENSE 文件与许可证选择、`contact` 链接（属项目所有者决定）；`"fabric-api"` 约束保持 `*`。
+- **最终复验结果（程序元实跑，总监复核）**：
+  - `./gradlew clean build` → `BUILD SUCCESSFUL in 8s`；`build/libs/` 仅 `ai-mod-localizer-0.1.0.jar`，**9084 字节**，sha256 `6e6f736d97391befa8b531f086e00708010a9272250cb9ecb0a10b672963b5b8`；jar 内含 `fabric.mod.json`（version `0.1.0`、新 description）、`AiModLocalizer.class`、`AiModLocalizerClient.class`、`icon.png`；不含 ModMenu、不含 `.gitkeep`、无 sources 包。
+  - `./gradlew runClient` → 进入标题界面并正常退出（`BUILD SUCCESSFUL in 1m 1s`）：日志 `Loading Minecraft 26.4 with Fabric Loader 0.20.1`、`Loading 55 mods:` 含 `- ai_mod_localizer 0.1.0`；main 日志 `[AI Mod Localizer] main entrypoint initialized (mod id: ai_mod_localizer)`；client 日志 `[AI Mod Localizer] client entrypoint initialized (environment: CLIENT)`；`Sound engine started`；`Stopping!`；`missing files` 警告计数 0。
+  - Mod Menu 截图（`docs/evidence/modmenu-list-ai-mod-localizer.png`）显示 `AI Mod Localizer [Client] v0.1.0 / By AI Mod Localizer Team` 与新描述；标题截图 `docs/evidence/title-55mods.png` 显示 `Minecraft 26.4 (55 Mods)` 与 Mods 按钮。
+  - `./gradlew --stop` 已执行，无残留 java / Minecraft 进程。
+- **关键决策**：
+  - 去掉 sources jar 而非仅靠文档提醒（消除误装成重复 Mod 的失败模式）；`.gitkeep` 只为消除开发期告警，打包时排除。
+  - 许可证与 `contact` 不在本期替所有者拍板，作为发布前待定项列入验收报告。
+- **遇到的问题**：
+  - 加 `.gitkeep` 后 Loom 首次把该空文件并入 jar（9224 字节）→ 用 `jar { exclude '.gitkeep' }` 排除，产物 9084 字节。
+  - 既有旧截图中的描述文案已过时 → 最终轮重新截图并覆盖 `docs/evidence/`。
+- **待办/遗留**：
+  - 需甲方实测：把 `ai-mod-localizer-0.1.0.jar` 拷入 `D:\MC\.minecraft\versions\Fabulously Optimized\mods\` 后启动，确认 Mod 列表中可见并与整合包现有 38 个模组共存（未获授权由团队修改游戏目录）。
+  - 发布前待定：许可证（当前 `All-Rights-Reserved`）、`contact`（homepage / sources）。
+  - 下一阶段（AI / 翻译 / GUI）启动前：先定入口（Mod Menu 配置入口/快捷键）、首次无 API Key 引导、文本覆盖范围与隐私说明、`lang` 文件、Fabric API 版本对齐策略。
+
+## 2026-12-15 - Phase 1 Fabric Mod Scanner（首轮中断后补做完成）
+
+- **Phase**：Phase 1（负责：译言者 communication-officer 需求翻译、万鉴识 mc-dev-advisor API 调研、程序元 java-mod-engineer 实现与验证）
+- **做了什么**：
+  - 需求翻译：产出结构化需求（必须做 7 项、硬约束、可验证验收条目、4 个口径待定项）。
+  - API 调研（只读，javap loader 0.20.1）：`FabricLoader.getAllMods()`、`ModContainer#getRootPaths/getContainingMod/getOrigin`、`ModOrigin.Kind{PATH,NESTED,UNKNOWN}`、`ModMetadata` 字段与缺失默认值；dev 环境 root 是目录、生产单 jar/嵌套 jar root 是 ZipFileSystem 根；嵌套 jar 由 Loader 解到 `run/.fabric/processedMods/`。
+  - 实现（纯 Java 内核 `src/main/java/com/aimodlocalizer/scanner/`，Fabric 适配层 `src/client/java/com/aimodlocalizer/scanner/`）：
+    - 模型：`ModInfo`、`NamespaceInfo`、`LanguageEntry`、`TranslationStatus`（COMPLETE/PARTIAL/UNTRANSLATED/NO_ENGLISH/NO_LANGUAGE_FILES）、`ScanIssue`、`ModInput`、`ScanResult`（统一扫描结果，供 GUI）。
+    - `TranslationCoverage`（纯函数）、`LanguageExtractor`（多 namespace、逐 root/逐文件 try/catch、Gson 解析 + 嵌套扁平化、严格 UTF-8、只读不关 FS）、`ScanEngine`（逐 Mod 失败隔离、排序、聚合、计时）、`ModScanner`（Fabric 适配）、`ScanLogger`（summary / mod / namespace / issue 四类日志行）。
+    - `AiModLocalizerClient` 初始化时执行扫描，保存 `getLastScanResult()` 供后续 GUI/Phase 2 使用；整段 try/catch(Throwable) 保底不崩游戏。
+    - `build.gradle` 增加 JUnit 6.1.3 测试依赖与 `useJUnitPlatform()`；Gson 由 MC 传递提供（2.15.0），未新增运行期依赖。
+- **覆盖率口径（总监拍板）**：分母 = en_us 扁平化键数；`translated` = zh_cn 有该键 && 值非空白 && 值 ≠ 英文值；`untranslated = en − translated`（细分 missing / empty / sameAsEnglish）；zh_cn 多余键只计 `extraChinese` 不进分母；coverage = translated / en，en=0 时为 N/A。**不得仅凭 zh_cn.json 存在判定**。
+- **实测结果（程序元实跑，总监复核）**：
+  - `./gradlew test`：`LanguageExtractorTest` 12 + `ScanEngineTest` 7 + `TranslationCoverageTest` 9 = **28 tests / 0 failures / 0 errors / 0 skipped**。
+  - `./gradlew build`：`BUILD SUCCESSFUL`；`build/libs/` 仅 `ai-mod-localizer-0.1.0.jar`（44572 字节，sha256 `7fa6ee04b5414b28d839ea732bbbc1545fa6a3af155d0121724e39fb856ecbaf`）；jar 内不含 junit / gson / modmenu / 测试类。
+  - `./gradlew runClient`：`scan summary | mods=55 (types={builtin=2, fabric=53}, origins={NESTED=1, PATH=54}) withLanguage=9 namespaces=9 enKeys=9559 translated=661 untranslated=8898 coverage=6.91% issues=0 duration=106ms`；55 行 `scan mod`、9 行 `scan namespace`。
+  - 实测覆盖 6 类样本：内置 `minecraft 26.4` / `java 25`；`fabricloader 0.20.1`；fabric-api 各模块；普通 jar `modmenu 22.0.0-rc.1`（en=170、translated=148、sameAsEnglish=22、coverage=87.06%）；嵌套 jar `placeholder-api 3.2.0+26.3`（origin=NESTED，parent=modmenu）；开发目录 Mod `ai_mod_localizer 0.1.0`。
+  - 独立对账（Python zipfile+json，独立实现扁平化/口径）：`modmenu` 与 `fabric-convention-tags-v2` 的 en/translated/missing/empty/sameAsEnglish/extraChinese/coverage 与扫描日志逐项一致。
+  - 说明：`minecraft` 内置容器 dev 两个 jar 里 `assets/minecraft/lang/` 仅 `en_us.json`（8805 键）与 `deprecated.json`，无 zh_cn，按口径为 UNTRANSLATED；`fabric-creative-tab-api-v1` 的 namespace 为 `fabric`，印证 namespace 取自 `assets/` 目录名而非 modid。
+- **关键决策**：
+  - 内核（main，纯 Java）与 Fabric 适配（client）分层，JUnit 只测内核；多 root 同名文件 first-wins。
+  - 覆盖率规则落为纯函数 + 28 个单测；失败隔离在内核引擎与适配层双层 try/catch。
+- **遇到的问题**：
+  - 第一次派发的实现工作因会话中断未落盘（`src` 下无 scanner 文件）→ 总监重新派发后一次性完成。
+  - 真实环境本轮 0 issue，`scan issue |` 日志行仅由代码与单测覆盖（未在真实日志出现）。
+- **待办/遗留**：
+  - 真实 Mod 中带语言的 9 个 Mod 均只有 1 个 namespace，「单 Mod 多 namespace」仅由单测夹具覆盖。
+  - `minecraft` 内置容器只扫 jar 根（dev jar 无 zh_cn）；如需纳入资源索引中的正式语言文件需另行设计。
+  - 扫描在客户端初始化渲染线程同步执行（106ms）；未做异步化。
+  - Phase 1 的独立审查并入 Phase 2 审查环节（由万鉴识/品鉴行一并复核）。
+
+## 2026-12-15 - Phase 2 Resource Pack Generator
+
+- **Phase**：Phase 2（负责：译言者 communication-officer 需求翻译、万鉴识 mc-dev-advisor 资源包机制调研与技术审查、程序元 java-mod-engineer 实现/返工/验证、品鉴行 quality-evaluator 体验审查）
+- **需求翻译**：结构化需求（必须做 8 项、硬约束、14 条验收、口径推荐：人工译文不被覆盖、本期只以外部 zh_cn.json 为输入、生成日志/清单、F3+T 或重进游戏验收重载）。
+- **调研（只读，javap 本机 26.4 client jar + Fabric API + Wiki）**：
+  - 26.4 资源包格式 `104.0`；`pack.mcmeta` 必须写 `min_format`/`max_format`（旧写法 `pack_format` 只对格式 ≤64 有效），`description` 必填，UTF-8 无 BOM。
+  - 版本→格式注册表：1.21.1→34、1.21.4→46、1.21.5→55、1.21.6→63、1.21.7/1.21.8→64（Legacy：`pack_format`+`supported_formats`）；1.21.9/1.21.10→69.0、1.21.11→75.0、26.1/26.1.1/26.1.2→84.0、26.2→88.0、26.3→97.1、26.4→104.0（Modern：`min_format`/`max_format`）。
+  - 运行时：`SharedConstants.getCurrentVersion().name()`、`.packVersion(PackType.CLIENT_RESOURCES)`（`PackFormat.major()/minor()`）。
+  - 目录包 id = `file/AI_Mod_Localizer`；`options.resourcePacks` **越靠后优先级越高**（UI 显示相反）→ 置顶 = 放末尾。覆盖链：vanilla → Fabric/mod 资源包 → 用户资源包。语言：en_us 先加载、zh_cn 逐键覆盖，缺键自动回退 en_us；`zh_cn.json` 文件名不变。
+  - 重载：`Minecraft.reloadResourcePacks()` → `CompletableFuture<Void>`，须渲染线程；失败时游戏 `rollbackResourcePacks` 会清空 `options.resourcePacks`；`Options.resourcePacks`/`updateResourcePacks`/`loadSelectedResourcePacks`/`save`、`Minecraft.getResourcePackRepository()`（`reload/addPack/removePack/...`）可用。
+- **实现**：
+  - 内核 `src/main/java/com/aimodlocalizer/pack/`：`PackFormatSpec`（Legacy/Modern）、`PackFormatRegistry`（含 26.x 补丁前缀回退，未知返回 empty）、`PackMetadataWriter`、`NamespaceTranslations`、`TranslationInputLoader`、`ResourcePackGenerator`（合并优先级 **新 human > 旧包已有 > 新 generated**，旧键/旧 namespace 保留；暂存 `.aiml-staging-*` 在 resourcepacks 外；回读校验；旧包移 `.aiml-backup-*` 后换入、失败回滚；失败返回 success=false 不抛）。
+  - 客户端 `src/client/java/com/aimodlocalizer/pack/`：`PackFormatProvider`（注册表未收录时按运行时 PackFormat 兜底 + WARN）、`FallbackProbe`、`ResourcePackPublisher`（启动时读 `config/ai_mod_localizer/translations`，发布到 `resourcepacks`，维护 `options.resourcePacks` 把 `file/AI_Mod_Localizer` 放末尾并剔除 required 内置包，save 后 `reloadResourcePacks()`；无 translations 目录则 no-op；失败只记 error）。`AiModLocalizerClient` 注册 `ClientLifecycleEvents.CLIENT_STARTED` 挂载。
+  - 输入约定：`<gameDir>/config/ai_mod_localizer/translations/<namespace>/zh_cn.json`（人工，最高优先）+ 可选 `zh_cn.ai.json`（机器/AI，低优先），扁平 JSON；输出：`<gameDir>/resourcepacks/AI_Mod_Localizer/`（`pack.mcmeta` + `assets/<ns>/lang/zh_cn.json`，只写有译文的键）。README 已写明。
+- **关键决策**：
+  - 26.4 只写 `min_format:[104,0]` + `max_format:104`（整数=104.*）；Legacy 版本写 `pack_format`+`supported_formats:[n,n]`；两族由 `PackFormatSpec` 独立管理。
+  - 实测发现 `options.updateResourcePacks(repo)` 会把 Fabric 的 required 内置包 `vanilla` 写进 `options.resourcePacks`（污染）→ 改为直接维护 `options.resourcePacks`（保留用户普通包、剔除 `pack.isRequired()` 内置包、去旧 `file/AI_Mod_Localizer` 后追加到末尾）→ `loadSelectedResourcePacks(repo)` → `save()` → `reloadResourcePacks()`。
+  - 人工/机器双文件与合并优先级（human > prev > generated）作为「保留已有人工翻译 + 支持更新」的落地口径；未译键不写入生成文件，由游戏回退 en_us。
+  - 自动流程以「translations 目录存在」为触发条件，不存在则完全 no-op（不影响既有行为）。
+- **实测结果（程序元实跑，总监复核）**：
+  - 第 1 版：55/0/0/0 测试；jar 87732B；两轮 runClient：第 1 轮 Mods 界面标题「模组【测试】」；第 2 轮标题「模组【测试·第2轮】」+ Mod 菜单描述「【AI】用于查看已安装模组列表的模组菜单。」（来自 zh_cn.ai.json），旧键 search 保留、generated 未覆盖人工；`options.txt` 干净 `["file/AI_Mod_Localizer"]`；回退探针 `equalsEnglish=true`；modmenu jar sha256 全程 `5ab6a8f3…` 未变；原始证据 `docs/evidence/phase2/`。
+  - Phase 2d 返工后：测试 **60/0/0/0**（新增 5 个：回滚路径 seam 注入失败后旧包逐字节恢复+无残留、备份清理失败仍成功、max_format 数组规则等）；`clean build` 两次一致，jar **90755 字节** sha256 `47de8c8e98a9836f7a9247869b3030856d08c7439179b6e28693971885a814e2`；runClient 复验：probe 行含 `lang=zh_cn … equalsEnglish=true`，重载完成 87s 后检查（`pack reload success=true` 21:42:56 → `Stopping!` 21:44:23）无 timeout 行，正常退出，`options.txt` 保持干净。
+  - 终批返工（体验审查 🟡 + 🔵-5/11）：`ResourcePackPublisher` 增加 skipped INFO 日志（`translations-dir-missing [note=existing-pack-remains-enabled]` / `no-usable-inputs`）、看门狗与 `whenComplete` 用 `compareAndSet` 抢占避免双日志、`reloadResources()` javadoc 标注不参与 single-flight；README 补 4 条日常行为（每次启动重新置顶启用、重建只保留 `pack.mcmeta` 与 `zh_cn.json`、删 translations 后旧包仍启用及清理方法、启动后约 4s 额外重载）。最终：测试仍 **60/0/0/0**；`clean build` 两次一致，jar **90930 字节** sha256 `556320944fef45dc3cd19d069501be19138c5337636aaa6d45087543e71d63c0`；runClient 正常流程（publish/activate/reload success/probe lang=zh_cn）与无 translations 流程（`skipped reason=translations-dir-missing note=existing-pack-remains-enabled`，不重载，正常进出标题界面）均通过；`options.txt` 仍为 `["file/AI_Mod_Localizer"]`、`lang:zh_cn`；夹具已还原。
+- **技术审查（万鉴识）**：**通过，无阻断**。已采纳并返工：重载超时 watchdog（30s）+ single-flight；生成器回滚路径补测 + `PackFileOps` seam；`FallbackProbe` 排除 builtin、带 `lang=` 并处理无候选；`Modern.maxMinor` 与 writer 一致；README 纠正过时表述。登记未做：非 26.4 版本注册表实机抽测、builtin 是否计入全局覆盖率口径（现按全部已加载 Mod 汇总）、多 root 同名文件 first-wins 边缘情况。
+- **遇到的问题**：
+  - `options.updateResourcePacks` 污染（见关键决策）。
+  - 第 1 轮 runClient 运行期间桌面外部操作打开了资源包选择界面，触发额外一次 reload 并把 `vanilla` 写回 options（外部干扰，非本模组逻辑）；第 2 轮无干扰，作为最终干净证据。
+  - F3+T 热重载未取到证据（合成按键 GLFW 无响应）；以两轮启动各自动重载成功 + 第 1 轮外部误触发的额外重载未崩作为重载证据。
+  - 第 1 轮实现被会话中断未落盘（`src` 无 `pack/`），重新派发后完成。
+- **待办/遗留**：
+  - `runClient` 实测只在 dev `run/` 进行；甲方真实整合包 `D:\MC` 未动（需甲方实测）。
+  - single-flight 跳过分支与 30s 超时分支无法在正常流程自然触发，仅经代码路径审查与正常路径验证。
+  - Phase 2d 体验审查（品鉴行）：**0 阻断、4 🟡、8 🔵**；逐条复核技术返工的 5 项均通过（watchdog、single-flight、回滚 seam 单测、probe 带 `lang=`/排除 builtin、README 修正），证据链数字与归档文件逐字节一致。🟡 均为不阻断的文档/日志项：发布侧 no-op 静默无日志、删除 translations 后旧包仍启用未说明、每次启动重新置顶追加与重建只保留 pack.mcmeta + zh_cn.json 未写明、证据目录缺测试计数汇总。🔵 中已顺手处理的：看门狗与完成回调竞态（`compareAndSet` 抢占）、`reloadResources()` javadoc 标注不参与 single-flight；其余登记（部分翻译 ns 不参与回退探针、失败分支仅代码+单测覆盖、启动后约 4s 额外重载、非 26.4 注册表版本未实机抽测等）。
