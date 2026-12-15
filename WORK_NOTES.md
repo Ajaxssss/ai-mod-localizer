@@ -157,3 +157,19 @@
   - `runClient` 实测只在 dev `run/` 进行；甲方真实整合包 `D:\MC` 未动（需甲方实测）。
   - single-flight 跳过分支与 30s 超时分支无法在正常流程自然触发，仅经代码路径审查与正常路径验证。
   - Phase 2d 体验审查（品鉴行）：**0 阻断、4 🟡、8 🔵**；逐条复核技术返工的 5 项均通过（watchdog、single-flight、回滚 seam 单测、probe 带 `lang=`/排除 builtin、README 修正），证据链数字与归档文件逐字节一致。🟡 均为不阻断的文档/日志项：发布侧 no-op 静默无日志、删除 translations 后旧包仍启用未说明、每次启动重新置顶追加与重建只保留 pack.mcmeta + zh_cn.json 未写明、证据目录缺测试计数汇总。🔵 中已顺手处理的：看门狗与完成回调竞态（`compareAndSet` 抢占）、`reloadResources()` javadoc 标注不参与 single-flight；其余登记（部分翻译 ns 不参与回退探针、失败分支仅代码+单测覆盖、启动后约 4s 额外重载、非 26.4 注册表版本未实机抽测等）。
+
+## 2026-12-15 - Phase 3 AI Translation Engine
+
+- **Phase**：Phase 3（负责：译言者 communication-officer 需求翻译、程序元 java-mod-engineer 实现/返工、品鉴行 quality-evaluator 独立审查；总监统乾坤做规格决策与验收）
+- **需求翻译**：结构化需求——统一 `AIProvider` 接口（`OpenAICompatibleProvider` 首发 + 三个 stub）、可配置 provider/Base URL/API Key/模型/温度/Max Tokens/超时/重试/批大小；`TranslationManager`（分批/异步/队列/取消/重试/超时/限流/进度，绝不在主线程网络 IO）；提示词规则（简体中文、只翻值保留 key、保留 `§` 码/`%s`/`%1$s` 占位符/换行、只输出 JSON）；`TranslationValidator`（key 集合一致、占位符一致、失败重试不覆盖官方译文）；`TranslationCache`（modId/namespace/key/源 hash/模型/提示词版本，跳过已译、源变重译、保护手工编辑）；安全（key 不落日志/明文、DPAPI 凭据库、超时、不上传无关文件）；真实 API 验收 + mock 验收。
+- **Phase 3a 调研替代**：原计划 mc-dev-advisor 远程调研因子代理命中 HTTP 429 限流失败；经甲方拍板跳过远程重跑，由总监基于需求文档 + 已掌握环境事实（Java 25 自带 `java.net.http.HttpClient`/`jdk.httpserver`、本机无任何 API 凭据）直接产出实现规格，用本地 mock 服务器做确定性验收。
+- **实现（`src/main/java/com/aimodlocalizer/ai/`，16 文件，未改动 Phase 0/1/2）**：`AIProvider`（异步接口）+ `AIProviderType`（OPENAI/ANTHROPIC/GEMINI）+ `AIConfig`（toString 脱敏 apiKey）+ `OpenAICompatibleProvider`（完整，JDK HttpClient 异步/超时/取消）+ 三个 stub + `PromptRules`（内建提示词 + PROMPT_VERSION 入缓存键）+ `TranslateBatchRequest/Result` + `TranslationValidator` + `TranslationCache`（SHA-256 源 hash、JSON 落盘）+ `TranslationManager`（daemon 线程池、分批、cancel、重试、限流、进度回调）+ `CredentialStore`/`InMemoryCredentialStore`（DPAPI 接入点注释）+ `Throttler`。
+- **测试（`src/test/java/com/aimodlocalizer/ai/`）**：33 个；含 `MockOpenAiServer`（JDK HttpServer 起本地 OpenAI 兼容端点）驱动 `TranslationManagerTest` 集成测试——真实 HTTP 往返、key/占位符保留、失败重试、超时、cancel、缓存命中不二次联网。
+- **关键决策**：
+  - Phase 3a 不重跑远程调研（429 限流 + 事实已掌握），直接进实现；真实 API 验收（#20）阻塞，甲方选择「先 mock 验收、真实 DeepSeek API 后补」。
+  - 首轮提交因项目原先无 `.git` 仓库，实现者 `git init` 做了初始提交（含全部既有文件 + 新代码），属唯一额外动作，已确认无害。
+- **Phase 3d 独立审查（品鉴行 quality-evaluator）**：核心功能/主线程约束/安全主路径/缓存语义均成立，93 测试全绿可信；报 2 项 P2 需返工：① `TranslationValidator` 占位符只比对多重集合不校验顺序，`%s %d`→`%d %s` 会放行，与 PromptRules「顺序一致」矛盾；② `OpenAICompatibleProvider` 用 `.handle()` 折叠超时为普通 failure，导致 `TranslationManager` 的 TimeoutException 分支不可达（死代码）。总监决策方向 a（收紧 validator）+ 让 provider 带可识别超时标记。
+- **返工（commit 64650e3）**：P2-1 新增 `INDEXED_PLACEHOLDER(%N$X)`/`UNINDEXED_PLACEHOLDER(%X)` 两个 pattern，无索引占位符按序比对、有索引可重排、`%%` 按数量；PromptRules 措辞对齐、PROMPT_VERSION v1→v2。P2-2 `TranslateBatchResult` 新增 `timedOut` 字段 + `timeout()` 工厂，provider 检测 `HttpTimeoutException` 返回 timeout 结果，manager 按 `result.timedOut()` 分流「超时（>Ns）」vs「翻译失败」。顺手补 `ThrottlerTest`(3)、`AIConfigTest`(2)。终态 **103/103 测试全绿**（总监独立重跑核验：0 失败 0 错误）。
+- **遇到/遗留**：
+  - P3 未处理（登记后续）：非 2xx 响应体清洗（防网关错误回显请求头泄漏 apiKey）、cancel 排队竞态（`cancelled.set(false)` 会清掉排队期 cancel）、`TranslationCache` entries 线程安全文档化、Throttler disabled 路径、校验失败重试集成测试、`get` 兜底超时路径测试。
+  - 真实 DeepSeek API 验收（Phase 3c）**阻塞**，待甲方提供 Base URL / API Key / 模型名后继续。
