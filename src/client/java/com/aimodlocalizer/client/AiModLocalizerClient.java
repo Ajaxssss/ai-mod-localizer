@@ -11,6 +11,11 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
 /**
  * AI Mod Localizer 的客户端入口（client entrypoint）。
  *
@@ -35,6 +40,16 @@ public class AiModLocalizerClient implements ClientModInitializer {
 	/** 最近一次扫描结果的不可变快照（volatile 保证多线程可见）；后续 GUI 直接读取此字段。 */
 	private static volatile ScanResult lastScanResult;
 
+	/** Phase 5：最近一次异步扫描 future（后台 daemon 单线程 {@code aiml-scan-worker} 执行，M1 不卡主线程）。 */
+	private static volatile CompletableFuture<ScanResult> scanFuture;
+
+	/** 扫描专用后台线程（单线程串行，避免并发扫描/哈希争抢 CPU；daemon 不阻止退出）。 */
+	private static final ExecutorService SCAN_WORKER = Executors.newSingleThreadExecutor(r -> {
+		Thread t = new Thread(r, "aiml-scan-worker");
+		t.setDaemon(true);
+		return t;
+	});
+
 	/**
 	 * 返回最近一次 Mod 语言扫描的结果快照（不可变）；若尚未扫描或扫描初始化失败则为 {@code null}。
 	 */
@@ -42,17 +57,48 @@ public class AiModLocalizerClient implements ClientModInitializer {
 		return lastScanResult;
 	}
 
+	/** Phase 5：当前（最近一次提交的）扫描 future；尚未开始时返回已完成 null 的 future。 */
+	public static CompletableFuture<ScanResult> getScanFuture() {
+		CompletableFuture<ScanResult> f = scanFuture;
+		return f == null ? CompletableFuture.completedFuture(lastScanResult) : f;
+	}
+
+	/** 是否正在后台扫描（M1：界面显示「正在扫描 Mod…」）。 */
+	public static boolean isScanning() {
+		CompletableFuture<ScanResult> f = scanFuture;
+		return f != null && !f.isDone();
+	}
+
+	/**
+	 * 在后台线程重新扫描（M1/M8）：只读扫描 Mod 语言文件 + 打印扫描日志；完成后更新 {@link #lastScanResult}。
+	 * 任何异常以 failed future 返回，不拖垮调用方/客户端。
+	 */
+	public static CompletableFuture<ScanResult> rescanAsync() {
+		CompletableFuture<ScanResult> future = CompletableFuture.supplyAsync(() -> {
+			try {
+				ScanResult result = new ModScanner().scan();
+				lastScanResult = result;
+				ScanLogger.log(result);
+				return result;
+			} catch (Throwable t) {
+				AiModLocalizer.LOGGER.error("[AI Mod Localizer] mod language scan failed in background", t);
+				throw new CompletionException(t);
+			}
+		}, SCAN_WORKER);
+		scanFuture = future;
+		return future;
+	}
+
 	@Override
 	public void onInitializeClient() {
 		// 客户端专用初始化：在 Minecraft 客户端实例构建完成、Fabric Loader 加载完客户端模组后调用。
 		AiModLocalizer.LOGGER.info("[AI Mod Localizer] client entrypoint initialized (environment: {})", EnvType.CLIENT);
 		try {
-			ScanResult result = new ModScanner().scan();
-			lastScanResult = result;
-			ScanLogger.log(result);
+			// Phase 5 M1：扫描移到后台线程，不阻塞客户端启动；结果经 future 回流给自动化编排器
+			rescanAsync();
 		} catch (Throwable t) {
-			// 保底：扫描/日志阶段任何异常都不允许拖垮客户端初始化
-			AiModLocalizer.LOGGER.error("[AI Mod Localizer] mod language scan failed during client initialization", t);
+			// 保底：扫描阶段任何异常都不允许拖垮客户端初始化
+			AiModLocalizer.LOGGER.error("[AI Mod Localizer] failed to schedule background language scan", t);
 		}
 
 		// Phase 2：客户端启动就绪（初始资源加载完成）后发布/启用资源包并重载

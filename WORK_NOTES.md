@@ -190,3 +190,30 @@
 - **新增（client）**：`gui/AimlModMenuEntry`（ModMenuApi 独立入口，避免无 ModMenu 时 NoClassDefFoundError）；`AimlGuiClient` 改为委托翻译队列（submitTranslations/pause/resume/cancelTranslation、switchScreen 清消息），不再 implements ModMenuApi；`AISettingsScreen` 重写（单 Provider、校验、滚轮滚动、底栏提示）；`ModListEntry` 更新列+截断；`ModManagementScreen` 重扫防重入/只弹新增；`TranslationTaskScreen` 取消走队列并展示错误明细；`NewModPromptScreen` 一次提交整批并显示消息。
 - **测试**：119 → 149（+30）：AiSettingsFormTest 7、AiTranslationStoreTest 6、TranslationCoordinatorTest 8、AiSettingsStoreTest +4、GuiStateTest +2、TranslationManagerTest +1、其余 +2 计入（详见 docs/evidence/phase4/test-counts.txt）。最终 `./gradlew test`：tests=149, passed=148, skipped=1, failures=0；build 成功；runClient 冒烟 EXIT=0。
 - **遗留**：Y7 unignore 入口未做；`/aiml` 真实世界聊天执行仍未自动冒烟（标题界面仅验证同一 registerCommands 逻辑）。
+
+## 2026-12-15 - Phase 4 Minecraft GUI（三界面 + 详情 + 询问弹窗）
+
+- **Phase 4.0 需求翻译（译言者 communication-officer）**：结构化需求文档（必须做：三页 + 询问弹窗 + 通用 UI 约束；验收 12 条）+ 6 项待拍板。**甲方拍板**：① GUI 入口 = 客户端命令 `/aiml` + ModMenu 配置按钮双入口；②「是否存在更新」= 本期占位「未知/待定」，联网查询后置。
+- **Phase 4a GUI 技术调研（万鉴识 mc-dev-advisor，本机 javap 反编译 26.4 client jar，未联网）**：**26.4 渲染管线大改**——无 `GuiGraphics`/`DrawContext`，改为 `GuiGraphicsExtractor` + `extractRenderState(GuiGraphicsExtractor)`；组件/Entry 的 `render` 改为 `extractContent`；`init(int,int)` 为 final 覆写 `init()`；按钮 `Button.builder(...).bounds(...).build()`；文本框 `EditBox`；滑块 `AbstractSliderButton`；下拉 `CycleButton`；滚动列表 `ContainerObjectSelectionList`；`ConfirmScreen(BooleanConsumer,...)`；打开入口 `/aiml`（ClientCommandRegistrationCallback）+ ModMenu `ModMenuApi`（需 compileOnly）；后台更新用 `mc.execute`。
+- **Phase 4b 实现（程序元 java-mod-engineer，commit b41eaf9 / 返工 30724f6）**：
+  - client GUI：`AimlGuiClient`（入口/命令/单例）、`ModManagementScreen`、`ModListEntry`、`TranslationTaskScreen`、`AISettingsScreen`、`ModDetailScreen`、`NewModPromptScreen`、`AimlModMenuEntry`（ModMenu 独立入口）。
+  - main 逻辑：`GuiState`、`IgnoreStore`、`AiSettingsStore`、`AiSettingsForm`、`AiTranslationStore`、`TranslationCoordinator`；`TranslationManager` 扩展 pause/resume/force + 显式 reset。
+  - 构建/资源：`build.gradle` 加 `compileOnly modmenu`；`fabric.mod.json` 加 client+modmenu entrypoints（modmenu → AimlModMenuEntry）。
+- **Phase 4c 冒烟（runClient，AIML_GUI_SMOKE=1）**：6 张截图 23.56.31~36 依次 Mod管理 → 翻译任务 → AI 设置 → 详情 → 询问弹窗 → 返回；`/aiml` result=1；SMOKE COMPLETE / BUILD SUCCESSFUL / EXIT=0。证据 `docs/evidence/phase4/`。
+- **Phase 4d 独立审查（品鉴行 quality-evaluator）**：结论**需返工**（3 阻断 🔴 + 10 🟡 + 5 🔵）。→ 返工（30724f6）修复：R1 设置数值校验 + 坏配置夹紧；R2 译文落盘 `<config>/ai_mod_localizer/translations/<ns>/zh_cn.ai.json`（按 `NamespaceInfo.namespace()` 分组、合并写、原子替换、损坏备份）+ 调 `ResourcePackPublisher.publishAndActivate()`；R3 `TranslationCoordinator` 多 Mod 顺序队列 + 聚合进度 + 取消停队列 + 失败仍写成功部分；Y1 单 Provider「OpenAI 兼容」；Y3「更新：未知」列；Y4 长名截断；Y5 设置页滚动/消息不压输入框；Y6 切屏清消息；Y10 拆 `AimlModMenuEntry` 避免无 ModMenu 的 NoClassDefFoundError（description 同步更新）；J1-J4/Y2/Y8/Y9 一并修。Y7 unignore 入口未做。
+- **独立核验（总监统乾坤）**：`./gradlew test --rerun-tasks` → **tests=149, passed=148, skipped=1（DeepSeekE2ETest 无 key）, failures=0, errors=0**；commit `30724f6` 存在、工作区干净；抽查 R1/R2/R3/Y10 代码均落实 + publishAndActivate 调用在；截图人工核验：Mod 管理显示「更新: 未知」、长名省略号不压按钮、长列表可滚；AI 设置单一下拉、API Key 显示「未设置」不回显、提示「仅保存在本次运行内存中」、有滚动条、底栏按钮不压输入框。
+- **关键决策**：
+  - 渲染/UI 全部按 26.4 新管线（`extractRenderState`/`GuiGraphicsExtractor`/ARGB 文字色 `0xFFRRGGBB`）。
+  - GUI 与后台翻译：翻译走 `TranslationCoordinator` 队列（daemon 线程），UI 只读 `GuiState` 快照、`mc.execute` 回主线程；译文落盘 `zh_cn.ai.json` 后调 `ResourcePackPublisher.publishAndActivate()` 实现「点完即生效」。
+  - 安全：API Key 不回显（占位/「未设置」）、不落盘（内存凭据，重启重输）；`AiSettingsStore` JSON 无 apiKey。
+- **遇到的问题与解决**：
+  - `AimlGuiClient` 构造函数初为 private → Fabric entrypoint 反射 `IllegalAccessException` 崩溃 → 改 public（修复后冒烟通过）。
+  - 26.4 `GuiGraphicsExtractor.text` 要求 ARGB（alpha=0 直接丢弃）→ 原 `0xFFFFFF` 导致所有自绘文字不可见 → 全部改 `0xFFRRGGBB`。
+  - 审查发现「汉化结果不落地/多任务错乱/设置崩」→ 按 3 阻断返工修复。
+- **遗留**：Y7 unignore 入口未做；`/aiml` 在真实世界聊天内执行需进入存档（标题界面仅验证同一 registerCommands 逻辑），待甲方实测；无 ModMenu 的生产整合包启动风险已拆类规避但仍建议实测；`/aiml` 与 ModMenu 入口在真实整合包的实测待甲方；API Key 仅内存（重启需重输）为已知权衡。
+
+## 2026-12-16 - Phase 5 实现（自动化与增量翻译）
+
+- **范围**：P1–P8 + M1–M9（P7 改为本机 DPAPI 持久化；P5 输入即权威口径）。新增 main 9 个类、client 3 个类、测试 8 个类；改 149 → 209 测试全绿（208 passed + 1 skipped DeepSeekE2ETest，0 failed）；build 成功；runClient 冒烟 EXIT=0（含启动自动化日志与 6 张截图，见 docs/evidence/phase5）。
+- **关键设计**：`EffectiveTranslations` 有效翻译口径（human > jar > generated）不改 Phase 1 扫描语义；`IncrementalPlanner` 只收 pending ∪ modified、排除人工/jar 保护键；`AutomationOrchestrator` 纯逻辑 DI（无花费动作自动做、三模式分流、决策去重、sessionSkipped 仅内存）；`TranslationManager.BatchProgress` 带 namespace + 每批译文实现每批落盘；`ResourcePackGenerator/PackPublisher` 改为声明即权威 + keepPrevious 坏输入保护 + 单飞 RERUN 补发。
+- **遗留**：见 docs/evidence/phase5/README.md 第 4 节。

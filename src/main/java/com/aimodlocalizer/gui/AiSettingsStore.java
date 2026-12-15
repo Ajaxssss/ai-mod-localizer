@@ -45,7 +45,14 @@ public final class AiSettingsStore {
 			int maxTokens,
 			int timeoutSeconds,
 			int maxRetries,
-			int batchSize) {
+			int batchSize,
+			AutomationMode automationMode) {
+
+		/** 兼容 Phase 4 的 8 参构造：自动化模式默认「每次询问」（ASK）。 */
+		public Settings(String provider, String baseUrl, String model, double temperature, int maxTokens,
+				int timeoutSeconds, int maxRetries, int batchSize) {
+			this(provider, baseUrl, model, temperature, maxTokens, timeoutSeconds, maxRetries, batchSize, AutomationMode.ASK);
+		}
 
 		/** 紧凑构造器：对全部字段做夹紧/兜底，保证实例始终处于合法值域。 */
 		public Settings {
@@ -58,10 +65,11 @@ public final class AiSettingsStore {
 			timeoutSeconds = timeoutSeconds < 1 ? 60 : Math.min(timeoutSeconds, MAX_TIMEOUT_SECONDS);
 			maxRetries = maxRetries < 0 ? 0 : Math.min(maxRetries, MAX_RETRIES_LIMIT);
 			batchSize = batchSize < 1 ? 50 : Math.min(batchSize, MAX_BATCH_SIZE);
+			automationMode = automationMode == null ? AutomationMode.ASK : automationMode; // 缺字段/旧配置 → 默认每次询问
 		}
 
 		public static Settings defaults() {
-			return new Settings(PROVIDER_OPENAI, DEFAULT_BASE_URL, DEFAULT_MODEL, 0.3, 4096, 60, 2, 50);
+			return new Settings(PROVIDER_OPENAI, DEFAULT_BASE_URL, DEFAULT_MODEL, 0.3, 4096, 60, 2, 50, AutomationMode.ASK);
 		}
 	}
 

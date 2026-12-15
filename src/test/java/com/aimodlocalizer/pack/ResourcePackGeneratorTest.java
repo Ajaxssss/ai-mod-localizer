@@ -220,45 +220,105 @@ class ResourcePackGeneratorTest {
 		assertEquals(2, r1.totalKeys());
 		assertEquals(1, r1.fromHuman());
 		assertEquals(1, r1.fromGenerated());
-		assertEquals(0, r1.keptFromPrevious());
 
-		// 第 2 次：输入没提 a、b（human 只有 c，generated 只有 d）→ 旧 a、b 保留，c、d 加入
+		// 第 2 次（Phase 5「输入即权威」新契约）：本次声明的 namespace modmenu 只以本次输入为准（human c + generated d），
+		// 旧包里该 ns 的旧键 a、b 不再保留（便于删除键后清理失效机译）
 		PublishResult r2 = generator.publish(request(packs, game, MODERN, ns("modmenu", map("c", "人工C"), map("d", "AI-D"))));
 		assertTrue(r2.success(), () -> r2.issues().toString());
-		assertEquals(map("a", "人工A", "b", "AI-B", "c", "人工C", "d", "AI-D"), readFlat(modmenuFile));
-		assertEquals(4, r2.totalKeys());
-		assertEquals(2, r2.keptFromPrevious());
+		assertEquals(map("c", "人工C", "d", "AI-D"), readFlat(modmenuFile));
+		assertEquals(2, r2.totalKeys());
+		assertEquals(0, r2.keptFromPrevious());
 		assertEquals(1, r2.fromHuman());
 		assertEquals(1, r2.fromGenerated());
 
-		// 第 3 次：human 更新旧键 a=新人工A，并把旧 generated 键 b 改成人工 b=人工B；c、d 保留
+		// 第 3 次：human 更新 b=人工B（人工覆盖同键 generated/旧值），新输入 {a, b}
 		PublishResult r3 = generator.publish(request(packs, game, MODERN, ns("modmenu", map("a", "新人工A", "b", "人工B"), Map.of())));
 		assertTrue(r3.success(), () -> r3.issues().toString());
-		assertEquals(map("a", "新人工A", "b", "人工B", "c", "人工C", "d", "AI-D"), readFlat(modmenuFile));
-		assertEquals(4, r3.totalKeys());
+		assertEquals(map("a", "新人工A", "b", "人工B"), readFlat(modmenuFile));
+		assertEquals(2, r3.totalKeys());
 		assertEquals(2, r3.fromHuman());
-		assertEquals(2, r3.keptFromPrevious());
+		assertEquals(0, r3.keptFromPrevious());
 		assertEquals(0, r3.fromGenerated());
 
-		// 第 4 次：输入只提另一个 namespace → 旧 modmenu 的所有键仍保留
+		// 第 4 次：输入只提另一个 namespace other_ns → 本次未声明的 modmenu 旧包全部原样保留
 		PublishResult r4 = generator.publish(request(packs, game, MODERN, ns("other_ns", map("x", "X"), Map.of())));
 		assertTrue(r4.success(), () -> r4.issues().toString());
 		assertEquals(2, r4.namespaceCount());
-		assertEquals(5, r4.totalKeys());
-		assertEquals(4, r4.keptFromPrevious());
+		assertEquals(3, r4.totalKeys());
+		assertEquals(2, r4.keptFromPrevious());
 		assertEquals(1, r4.fromHuman());
-		assertEquals(map("a", "新人工A", "b", "人工B", "c", "人工C", "d", "AI-D"), readFlat(modmenuFile));
+		assertEquals(map("a", "新人工A", "b", "人工B"), readFlat(modmenuFile), "未声明的 namespace 旧包保留");
 		assertEquals(map("x", "X"), readFlat(otherFile));
 
-		// 第 5 次：generated 指向旧键 a，不得覆盖旧值；只新增 e
+		// 第 5 次：声明的 modmenu 输入以 generated 为准：旧 generated 键可被新 generated 生效（不再被旧包锁死），人类键不再出现则移除
 		PublishResult r5 = generator.publish(request(packs, game, MODERN, ns("modmenu", Map.of(), map("a", "AI覆盖尝试", "e", "AI-E"))));
 		assertTrue(r5.success(), () -> r5.issues().toString());
-		Map<String, String> read = readFlat(modmenuFile);
-		assertEquals("新人工A", read.get("a"), "generated 不得覆盖旧包已有条目");
-		assertEquals("AI-E", read.get("e"));
-		assertEquals(6, r5.totalKeys());
-		assertEquals(1, r5.fromGenerated());
-		assertEquals(5, r5.keptFromPrevious());
+		assertEquals(map("a", "AI覆盖尝试", "e", "AI-E"), readFlat(modmenuFile));
+		// other_ns 本轮未声明 → 旧包保留（1 键）；modmenu 本轮声明 → 以新输入为准（2 键）
+		assertEquals(2, r5.namespaceCount());
+		assertEquals(3, r5.totalKeys());
+		assertEquals(2, r5.fromGenerated());
+		assertEquals(1, r5.keptFromPrevious());
+		assertEquals(map("x", "X"), readFlat(otherFile));
+	}
+
+	@Test
+	void undeclaredNamespaceFromPreviousIsKeptWhileDeclaredOneIsAuthoritative(@TempDir Path tmp) throws IOException {
+		Path game = tmp.resolve("game");
+		Path packs = game.resolve("resourcepacks");
+		Path packDir = packs.resolve("AI_Mod_Localizer");
+		PublishResult first = generator.publish(request(packs, game, MODERN,
+				ns("ns_a", Map.of(), map("a1", "A1", "a2", "A2")),
+				ns("ns_b", Map.of(), map("b1", "B1"))));
+		assertTrue(first.success(), () -> first.issues().toString());
+		assertEquals(3, first.totalKeys());
+
+		// 只声明 ns_a（新 generated 仅 a1 新译文）→ ns_b 原样保留，ns_a 只含新输入（a2 被移除）
+		PublishResult second = generator.publish(request(packs, game, MODERN,
+				ns("ns_a", Map.of(), map("a1", "A1-new"))));
+		assertTrue(second.success(), () -> second.issues().toString());
+		assertEquals(2, second.namespaceCount());
+		assertEquals(2, second.totalKeys());
+		assertEquals(1, second.fromGenerated());
+		assertEquals(1, second.keptFromPrevious());
+		assertEquals(map("a1", "A1-new"), readFlat(packDir.resolve("assets/ns_a/lang/zh_cn.json")));
+		assertEquals(map("b1", "B1"), readFlat(packDir.resolve("assets/ns_b/lang/zh_cn.json")));
+	}
+
+	@Test
+	void declaredEmptyNamespaceClearsOldEntries(@TempDir Path tmp) throws IOException {
+		Path game = tmp.resolve("game");
+		Path packs = game.resolve("resourcepacks");
+		Path packDir = packs.resolve("AI_Mod_Localizer");
+		PublishResult first = generator.publish(request(packs, game, MODERN, ns("ns_a", map("a", "人工A"), map("b", "AI-B"))));
+		assertTrue(first.success(), () -> first.issues().toString());
+		assertTrue(Files.exists(packDir.resolve("assets/ns_a/lang/zh_cn.json")));
+
+		// 输入声明 ns_a 但为空（英文键全删/译文全清）→ 最终为空 → 不写该 ns 文件（清掉旧包旧键）
+		PublishResult second = generator.publish(request(packs, game, MODERN, ns("ns_a", Map.of(), Map.of())));
+		assertTrue(second.success(), () -> second.issues().toString());
+		assertEquals(0, second.namespaceCount());
+		assertEquals(0, second.totalKeys());
+		assertFalse(Files.exists(packDir.resolve("assets/ns_a/lang/zh_cn.json")), "声明的空 namespace 应清掉旧包旧译文");
+		assertEquals(List.of("pack.mcmeta"), childNames(packDir));
+	}
+
+	@Test
+	void keepPreviousNamespacesProtectsNamespaceWithBadInput(@TempDir Path tmp) throws IOException {
+		Path game = tmp.resolve("game");
+		Path packs = game.resolve("resourcepacks");
+		Path packDir = packs.resolve("AI_Mod_Localizer");
+		PublishResult first = generator.publish(request(packs, game, MODERN, ns("ns_a", Map.of(), map("a", "A", "b", "B"))));
+		assertTrue(first.success(), () -> first.issues().toString());
+
+		// 坏输入保护：ns_a 本次输入只有新键 c，但被列入 keepPrevious → 旧 a、b 保留，再叠加新输入
+		PublishRequest req = new PublishRequest(packs, game, MODERN, DESC,
+				List.of(ns("ns_a", Map.of(), map("c", "C"))), Set.of("ns_a"));
+		PublishResult second = generator.publish(req);
+		assertTrue(second.success(), () -> second.issues().toString());
+		assertEquals(map("a", "A", "b", "B", "c", "C"), readFlat(packDir.resolve("assets/ns_a/lang/zh_cn.json")));
+		assertEquals(2, second.keptFromPrevious());
+		assertEquals(1, second.fromGenerated());
 	}
 
 	// ------------------------------------------------------------------
@@ -388,8 +448,8 @@ class ResourcePackGeneratorTest {
 		assertEquals(3, r1.totalKeys());
 		assertEquals(3, r2.totalKeys());
 		assertEquals(2, r2.fromHuman());
-		assertEquals(1, r2.keptFromPrevious());
-		assertEquals(0, r2.fromGenerated());
+		assertEquals(0, r2.keptFromPrevious(), "Phase 5：声明 namespace 以输入为权威，重复同输入不靠旧包保留");
+		assertEquals(1, r2.fromGenerated());
 		assertEquals(List.of("AI_Mod_Localizer"), childNames(packs));
 		assertEquals(List.of("resourcepacks"), childNames(game));
 	}
@@ -530,10 +590,10 @@ class ResourcePackGeneratorTest {
 		// 回滚之后，正常生成器再次发布仍然成功
 		PublishResult retry = generator.publish(request(packs, game, MODERN, ns("ns_a", map("a", "正常更新"), Map.of())));
 		assertTrue(retry.success(), () -> retry.issues().toString());
-		// a 被人工更新；旧包里的 b 仍按“保留旧键”规则留在包中
-		assertEquals(map("a", "正常更新", "b", "旧AI"), readFlat(packDir.resolve("assets/ns_a/lang/zh_cn.json")));
+		// Phase 5：ns_a 为本次声明 namespace → 以输入为准（a 人工更新，旧 b 不再保留）
+		assertEquals(map("a", "正常更新"), readFlat(packDir.resolve("assets/ns_a/lang/zh_cn.json")));
 		assertEquals(1, retry.fromHuman());
-		assertEquals(1, retry.keptFromPrevious());
+		assertEquals(0, retry.keptFromPrevious());
 		assertEquals(List.of("resourcepacks"), childNames(game));
 		assertTrue(leftoverTempNames(game).isEmpty());
 	}

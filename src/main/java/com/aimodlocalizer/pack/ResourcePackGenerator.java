@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -44,7 +45,7 @@ import java.util.stream.Stream;
  *   <li><b>新 human</b>（本次输入的人工译文 zh_cn.json）——最高，可更新旧值；</li>
  *   <li><b>旧包已有条目</b>（上一次发布的 {@code assets/<ns>/lang/zh_cn.json}）——机器/AI 译文不得覆盖已有内容；</li>
  *   <li><b>新 generated</b>（本次输入的机器/AI 译文 zh_cn.ai.json）——最低，只补充新键；</li>
- *   <li>旧包里有、而本次输入没提到的键（以及旧包中本次未提及的 namespace）<b>保留</b>，不自动删除；</li>
+ *   <li>本次输入声明的 namespace 以输入为权威（旧包该 ns 的旧 generated 键不再保留，便于删除键清理）；本次未声明的 namespace 旧包原样保留；</li>
  *   <li>合并后没有任何键的 namespace 跳过不写。</li>
  * </ol>
  *
@@ -132,7 +133,18 @@ public final class ResourcePackGenerator {
 			Path stagingParentDir,
 			PackFormatSpec format,
 			String description,
-			List<NamespaceTranslations> inputs) {
+			List<NamespaceTranslations> inputs,
+			Set<String> keepPreviousNamespaces) {
+
+		/** 兼容旧调用：不指定坏输入保护集合。 */
+		public PublishRequest(Path resourcePacksDir, Path stagingParentDir, PackFormatSpec format,
+				String description, List<NamespaceTranslations> inputs) {
+			this(resourcePacksDir, stagingParentDir, format, description, inputs, Set.of());
+		}
+
+		public PublishRequest {
+			keepPreviousNamespaces = keepPreviousNamespaces == null ? Set.of() : Set.copyOf(keepPreviousNamespaces);
+		}
 	}
 
 	/**
@@ -245,10 +257,18 @@ public final class ResourcePackGenerator {
 				}
 			}
 
+			// Phase 5「输入即权威」口径：
+			//  - 本次输入声明的 namespace（declared，含空 map）→ 最终 = generated ∪ human（human 覆盖 generated），
+			//    【忽略旧包 prev】；合并后为空则不写该 ns 文件（从而清掉旧包里该 ns 的失效机译）；
+			//  - 坏输入保护：keepPreviousNamespaces 中的 ns 保留旧包 prev（并叠加新 human/generated），防止坏文件清空整 ns 译文；
+			//  - 本次未声明、仅旧包存在的 namespace → 原样保留 prev（不删除未涉及的 namespace）。
+			TreeSet<String> declared = new TreeSet<>();
+			for (NamespaceTranslations input : inputs) {
+				declared.add(input.namespace());
+			}
 			TreeSet<String> allNamespaces = new TreeSet<>();
 			allNamespaces.addAll(previous.keySet());
-			allNamespaces.addAll(humanByNs.keySet());
-			allNamespaces.addAll(generatedByNs.keySet());
+			allNamespaces.addAll(declared);
 
 			TreeMap<String, TreeMap<String, String>> mergedByNs = new TreeMap<>();
 			int namespaceCount = 0;
@@ -261,14 +281,21 @@ public final class ResourcePackGenerator {
 				Map<String, String> prev = previous.getOrDefault(namespace, Map.of());
 				Map<String, String> human = humanByNs.getOrDefault(namespace, Map.of());
 				Map<String, String> generated = generatedByNs.getOrDefault(namespace, Map.of());
+				boolean declaredHere = declared.contains(namespace);
+				boolean keepPrev = request.keepPreviousNamespaces().contains(namespace);
 
-				// 合并优先级：新 human > 旧包已有 > 新 generated
 				TreeMap<String, String> merged = new TreeMap<>();
-				merged.putAll(generated);
-				merged.putAll(prev);
-				merged.putAll(human);
+				if (declaredHere) {
+					if (keepPrev) {
+						merged.putAll(prev);
+					}
+					merged.putAll(generated);
+					merged.putAll(human);
+				} else {
+					merged.putAll(prev); // 仅旧包存在的 namespace：原样保留
+				}
 				if (merged.isEmpty()) {
-					continue; // 空 namespace 跳过
+					continue; // 空 namespace 跳过（declared 空且无旧值 → 不写文件，即清掉旧包该 ns）
 				}
 				mergedByNs.put(namespace, merged);
 				namespaceCount++;
@@ -276,6 +303,10 @@ public final class ResourcePackGenerator {
 				for (String key : merged.keySet()) {
 					if (human.containsKey(key)) {
 						fromHuman++;
+					} else if (declaredHere && !keepPrev && generated.containsKey(key)) {
+						fromGenerated++;
+					} else if (declaredHere && keepPrev && generated.containsKey(key) && !prev.containsKey(key)) {
+						fromGenerated++;
 					} else if (prev.containsKey(key)) {
 						keptFromPrevious++;
 					} else {

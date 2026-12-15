@@ -1,6 +1,7 @@
 package com.aimodlocalizer.gui;
 
 import com.aimodlocalizer.ai.TranslationManager;
+import com.aimodlocalizer.pack.TranslationInputLoader;
 import com.aimodlocalizer.scanner.model.LanguageEntry;
 import com.aimodlocalizer.scanner.model.ModInfo;
 import com.aimodlocalizer.scanner.model.NamespaceInfo;
@@ -17,6 +18,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -106,8 +108,8 @@ class TranslationCoordinatorTest {
 			TranslationManager.TranslateResult result = echoResult(call);
 			Consumer<TranslationManager.BatchProgress> l = listener;
 			if (l != null) {
-				l.accept(new TranslationManager.BatchProgress(call.modId(), 1, 1, result.completedKeys(),
-						call.entries().size(), result.failedKeys()));
+				l.accept(new TranslationManager.BatchProgress(call.modId(), call.namespace(), 1, 1, result.completedKeys(),
+						call.entries().size(), result.failedKeys(), result.translations()));
 				if (state != null) {
 					snapshotsOnProgress.add(state.snapshot());
 				}
@@ -179,15 +181,18 @@ class TranslationCoordinatorTest {
 	}
 
 	@Test
-	void forcePlanIncludesAllKeysIncludingTranslated() {
+	void forcePlanTakesAllNonProtectedKeys() {
+		// Phase 5 契约：jar 自带有效 zh_cn（受保护键）即使 force=true 也不覆盖；force 收其余全部键
 		ModInfo m = mod("mymod",
 				ns("alpha", entry("k1", "One", null, false), entry("k2", "Two", "二", true)),
 				ns("beta", entry("k3", "Three", "三", true)));
 		List<TranslationCoordinator.NamespaceJob> jobs = TranslationCoordinator.planNamespaces(m, true);
-		assertEquals(2, jobs.size());
-		assertEquals(2, jobs.get(0).entries().size());
-		assertEquals(1, jobs.get(1).entries().size());
-		assertEquals(3, TranslationCoordinator.plannedEntryCount(m, true));
+		assertEquals(1, jobs.size(), "所有键都受 jar 译文保护的 namespace 不产生任务");
+		assertEquals("alpha", jobs.get(0).namespace());
+		assertEquals(List.of("k1"), new ArrayList<>(jobs.get(0).entries().keySet()));
+		assertEquals(1, TranslationCoordinator.plannedEntryCount(m, true));
+		// force=false 时同样只收未有效翻译的 k1
+		assertEquals(1, TranslationCoordinator.plannedEntryCount(m, false));
 	}
 
 	// ------------------------------------------------------------------
@@ -433,7 +438,8 @@ class TranslationCoordinatorTest {
 		coordinator.start(List.of(modA), true, "m").get(10, TimeUnit.SECONDS);
 		assertEquals(1, translator.calls.size());
 		assertTrue(translator.calls.get(0).force(), "force=true 必须透传给 TranslationManager");
-		assertEquals(List.of("k1", "k2"), new ArrayList<>(translator.calls.get(0).entries().keySet()), "force 应包含已译键");
+		// force：包含非受保护键（k2 无有效 jar/human 译文则收录；k1 有有效 jar 译文「一」受保护排除）
+		assertEquals(List.of("k2"), new ArrayList<>(translator.calls.get(0).entries().keySet()), "force 不得覆盖受保护译文");
 		coordinator.shutdown();
 	}
 
@@ -448,6 +454,84 @@ class TranslationCoordinatorTest {
 		assertEquals(0, translator.calls.size());
 		assertEquals(GuiState.Status.DONE, state.snapshot().status());
 		assertTrue(state.message().contains("没有需要翻译"), state.message());
+		coordinator.shutdown();
+	}
+
+	// ------------------------------------------------------------------
+	// Phase 5：每批落盘 + 中断恢复（翻一半取消/崩溃，重启只补剩余键）
+	// ------------------------------------------------------------------
+
+	@Test
+	void perBatchWritePersistsProgressWhenTaskCancelledMidwayAndRestartTranslatesOnlyRemaining(@TempDir Path dir) throws Exception {
+		GuiState state = new GuiState();
+		FakeTranslator firstRun = new FakeTranslator();
+		firstRun.state = state;
+		AiTranslationStore store = new AiTranslationStore(dir);
+		TranslationCoordinator coordinator1 = new TranslationCoordinator(state, firstRun,
+				(ns, tr) -> store.mergeAndWrite(ns, tr).totalKeys(), () -> { });
+		ModInfo mod = mod("mymod", ns("mymod",
+				entry("k1", "One", null, false), entry("k2", "Two", null, false), entry("k3", "Three", null, false)));
+		// 第一批（k1）成功后请求被取消（模拟中途关游戏/取消）：脚本手动上报带译文的 BatchProgress，再返回 cancelled
+		firstRun.scripts.add(call -> {
+			firstRun.listener.accept(new TranslationManager.BatchProgress("mymod", "mymod", 1, 3, 1, 3, 0,
+					Map.of("k1", "译:One")));
+			return CompletableFuture.completedFuture(new TranslationManager.TranslateResult(
+					Map.of(), 3, 0, 0, 0, true, List.of()));
+		});
+		coordinator1.start(List.of(mod), false, "m").get(10, TimeUnit.SECONDS);
+		assertEquals(GuiState.Status.CANCELLED, state.snapshot().status());
+		assertEquals(Map.of("k1", "译:One"), jsonOf(dir.resolve("mymod").resolve("zh_cn.ai.json")),
+				"取消/中断前已完成批次必须已落盘");
+		coordinator1.shutdown();
+
+		// 「重启」：从磁盘重新加载翻译输入（人工 zh_cn.json + 机译 zh_cn.ai.json）计算有效翻译 → 只补剩余 k2、k3
+		TranslationInputLoader.LoadResult loaded = new TranslationInputLoader().load(dir);
+		ModInfo modAfter = mod("mymod", ns("mymod",
+				entry("k1", "One", null, false), entry("k2", "Two", null, false), entry("k3", "Three", null, false)));
+		EffectiveTranslations.ModEffective eff = EffectiveTranslations.forMod(modAfter, loaded, null);
+		assertEquals(List.of("k2", "k3"), eff.pendingKeys(), "有效已译含 ai.json 中的 k1 → 剩余 k2/k3");
+
+		GuiState state2 = new GuiState();
+		FakeTranslator secondRun = new FakeTranslator();
+		secondRun.state = state2;
+		TranslationCoordinator coordinator2 = new TranslationCoordinator(state2, secondRun,
+				(ns, tr) -> store.mergeAndWrite(ns, tr).totalKeys(), () -> { },
+				(m, force) -> IncrementalPlanner.plan(m, eff, Set.of(), force));
+		AtomicInteger doneOk = new AtomicInteger(-1);
+		coordinator2.setModRunListener((m, ok) -> doneOk.set(ok ? 1 : 0));
+		coordinator2.start(List.of(modAfter), false, "m").get(10, TimeUnit.SECONDS);
+
+		assertEquals(1, secondRun.calls.size(), "重启后只发一次请求（单 namespace）");
+		assertEquals(List.of("k2", "k3"), new ArrayList<>(secondRun.calls.get(0).entries().keySet()),
+				"重启只补剩余 k2/k3，不重复翻译已完成 k1");
+		Map<String, String> finalAi = jsonOf(dir.resolve("mymod").resolve("zh_cn.ai.json"));
+		assertEquals(Map.of("k1", "译:One", "k2", "译:Two", "k3", "译:Three"), finalAi, "合并写回保留旧键并补齐剩余");
+		assertEquals(1, doneOk.get(), "全部成功完成 → 回调 ok=true（调用方据此 markDone 基线）");
+		assertEquals(GuiState.Status.DONE, state2.snapshot().status());
+		coordinator2.shutdown();
+	}
+
+	@Test
+	void failedModIsNotReportedAsOkAndKeepsExistingAiTranslations(@TempDir Path dir) throws Exception {
+		GuiState state = new GuiState();
+		FakeTranslator translator = new FakeTranslator();
+		translator.state = state;
+		AiTranslationStore store = new AiTranslationStore(dir);
+		store.mergeAndWrite("mymod", Map.of("k1", "旧译One", "k2", "旧译Two"));
+		TranslationCoordinator coordinator = new TranslationCoordinator(state, translator,
+				(ns, tr) -> store.mergeAndWrite(ns, tr).totalKeys(), () -> { });
+		AtomicInteger doneOk = new AtomicInteger(-1);
+		coordinator.setModRunListener((m, ok) -> doneOk.set(ok ? 1 : 0));
+		// k1 重译失败（返回空译文，failed=1）、k2 成功：失败的 k1 不得丢失旧机译
+		translator.scripts.add(call -> CompletableFuture.completedFuture(new TranslationManager.TranslateResult(
+				Map.of("k2", "新译Two"), 2, 0, 1, 1, false, List.of("超时（>60s）"))));
+		ModInfo mod = mod("mymod", ns("mymod", entry("k1", "One!", null, false), entry("k2", "Two!", null, false)));
+		coordinator.start(List.of(mod), false, "m").get(10, TimeUnit.SECONDS);
+		assertEquals(0, doneOk.get(), "有失败条目 → 不回调 ok（不 markDone，下次重试补翻）");
+		assertEquals(GuiState.Status.FAILED, state.snapshot().status());
+		Map<String, String> ai = jsonOf(dir.resolve("mymod").resolve("zh_cn.ai.json"));
+		assertEquals("旧译One", ai.get("k1"), "失败键保留 ai.json 旧值，不删除已有译文");
+		assertEquals("新译Two", ai.get("k2"));
 		coordinator.shutdown();
 	}
 }

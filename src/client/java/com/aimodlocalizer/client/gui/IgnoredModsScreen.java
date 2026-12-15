@@ -1,0 +1,206 @@
+package com.aimodlocalizer.client.gui;
+
+import com.aimodlocalizer.gui.AutomationOrchestrator;
+import com.aimodlocalizer.scanner.model.ModInfo;
+import com.aimodlocalizer.scanner.model.ScanResult;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.ContainerObjectSelectionList;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.narration.NarratableEntry;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+
+/**
+ * M6/N5：忽略名单可视化管理页（分「本次跳过（内存，不落盘）」+「永久忽略（落盘）」两段）。
+ *
+ * <p>每行提供「取消忽略」（{@code ignoreStore.unignore} 并清掉内存跳过）与「重新检查」
+ * （只对单个 Mod 重跑扫描 + 自动化评估，<b>不解除忽略</b>——P4）。</p>
+ */
+public class IgnoredModsScreen extends Screen {
+
+	private final ModManagementScreen parent;
+	private IgnoreList list;
+
+	public IgnoredModsScreen(ModManagementScreen parent) {
+		super(Component.literal("忽略名单"));
+		this.parent = parent;
+	}
+
+	@Override
+	protected void init() {
+		addRenderableWidget(Button.builder(Component.literal("返回"), b -> onClose())
+				.bounds(width - 60, 8, 52, 20).build());
+		addRenderableWidget(Button.builder(Component.literal("全部重新检查"), b -> AimlGuiClient.rescanAndRunAutomation())
+				.bounds(8, 8, 100, 20).build());
+		this.list = new IgnoreList(minecraft, width, height, 34, 24);
+		rebuildList();
+		addRenderableWidget(list);
+	}
+
+	@Override
+	protected void repositionElements() {
+		if (list != null) {
+			list.updateSizeAndPosition(width, height, 34, height);
+		}
+	}
+
+	private void rebuildList() {
+		List<Row> rows = new ArrayList<>();
+		Set<String> session = new TreeSet<>(AimlGuiClient.orchestrator().sessionSkipped());
+		Set<String> permanent = new TreeSet<>(AimlGuiClient.ignoreStore().permanentIgnored());
+		ScanResult sr = AimlGuiClient.scanResult();
+		Map<String, String> names = new HashMap<>();
+		if (sr != null && sr.mods() != null) {
+			for (ModInfo m : sr.mods()) {
+				if (m != null) {
+					names.put(m.id(), m.name());
+				}
+			}
+		}
+		// 两段：内存型「本次跳过」在前，永久忽略在后
+		rows.add(Row.section("本次跳过（仅内存，重启后失效再询问）"));
+		if (session.isEmpty()) {
+			rows.add(Row.empty("（无）"));
+		} else {
+			for (String id : session) {
+				rows.add(Row.mod(id, names.getOrDefault(id, id), false));
+			}
+		}
+		rows.add(Row.section("永久忽略（已落盘 ignored_mods.json）"));
+		if (permanent.isEmpty()) {
+			rows.add(Row.empty("（无）"));
+		} else {
+			for (String id : permanent) {
+				rows.add(Row.mod(id, names.getOrDefault(id, id), true));
+			}
+		}
+		list.replaceEntries(rows.stream().map(r -> new RowEntry(r)).toList());
+	}
+
+	@Override
+	public void extractRenderState(GuiGraphicsExtractor g) {
+		super.extractRenderState(g);
+		g.centeredText(font, title, width / 2, 12, 0xFFFFFFFF);
+		String msg = AimlGuiClient.guiState().message();
+		if (!msg.isEmpty()) {
+			g.centeredText(font, Component.literal(ModListEntry.trimWithEllipsis(font, msg, Math.max(80, width - 24))),
+					width / 2, 23, AimlGuiClient.guiState().isErrorMessage() ? 0xFFFF5555 : 0xFFFFFF55);
+		}
+	}
+
+	@Override
+	public boolean shouldCloseOnEsc() {
+		return true;
+	}
+
+	@Override
+	public void onClose() {
+		AimlGuiClient.switchScreen(parent);
+	}
+
+	/** 列表行模型（section / empty / mod）。 */
+	record Row(int kind, String modId, String label, boolean permanent) {
+		static Row section(String label) {
+			return new Row(0, "", label, false);
+		}
+
+		static Row empty(String label) {
+			return new Row(1, "", label, false);
+		}
+
+		static Row mod(String id, String name, boolean permanent) {
+			return new Row(2, id, name + " (" + id + ")", permanent);
+		}
+	}
+
+	private final class RowEntry extends ContainerObjectSelectionList.Entry<RowEntry> {
+		private final Row row;
+		private final Button unignoreButton;
+		private final Button recheckButton;
+
+		RowEntry(Row row) {
+			this.row = row;
+			this.unignoreButton = Button.builder(Component.literal("取消忽略"), b -> unignore(row).run()).build();
+			this.recheckButton = Button.builder(Component.literal("重新检查"), b -> recheck(row).run()).build();
+			unignoreButton.setWidth(56);
+			unignoreButton.setHeight(18);
+			recheckButton.setWidth(56);
+			recheckButton.setHeight(18);
+		}
+
+		@Override
+		public List<? extends GuiEventListener> children() {
+			return row.kind() == 2 ? List.of(unignoreButton, recheckButton) : List.of();
+		}
+
+		@Override
+		public List<? extends NarratableEntry> narratables() {
+			return row.kind() == 2 ? List.of(unignoreButton, recheckButton) : List.of();
+		}
+
+		@Override
+		public void extractContent(GuiGraphicsExtractor g, boolean hovered) {
+			Font font = getFont();
+			int x = getContentX();
+			int y = getContentY();
+			int right = getContentRight();
+			switch (row.kind()) {
+				case 0 -> g.text(font, row.label(), x, y + 4, 0xFFFFFF55);
+				case 1 -> g.text(font, row.label(), x + 8, y + 4, 0xFF888888);
+				default -> {
+					int textMax = Math.max(40, right - 2 * 56 - 2 - x - 6);
+					g.text(font, ModListEntry.trimWithEllipsis(font, row.label(), textMax), x, y + 5, 0xFFFFFFFF);
+					unignoreButton.setX(right - 2 * 56 - 2);
+					unignoreButton.setY(y + 2);
+					recheckButton.setX(right - 56);
+					recheckButton.setY(y + 2);
+					unignoreButton.extractRenderState(g);
+					recheckButton.extractRenderState(g);
+				}
+			}
+		}
+
+		private Font getFont() {
+			return IgnoredModsScreen.this.font;
+		}
+
+		private Runnable unignore(Row row) {
+			return () -> {
+				// P4：「重新检查」不解除忽略；但「取消忽略」是可反悔入口，移除内存跳过与永久忽略并刷新
+				AimlGuiClient.ignoreStore().unignore(row.modId());
+				AimlGuiClient.orchestrator().clearSessionSkipped(row.modId());
+				AimlGuiClient.guiState().setMessage("已取消忽略 " + row.modId() + "（下次处理时重新纳入）");
+				rebuildList();
+			};
+		}
+
+		private Runnable recheck(Row row) {
+			return () -> {
+				// P4：只重新检查该 Mod，不解除忽略：走后台重扫 + 同一自动化评估（被忽略的 Mod 在编排器中仍被跳过）
+				AimlGuiClient.rescanAndRunAutomation();
+				AimlGuiClient.guiState().setMessage("重新检查 " + row.modId() + " 完成（不解除忽略状态）");
+			};
+		}
+	}
+
+	private class IgnoreList extends ContainerObjectSelectionList<RowEntry> {
+		IgnoreList(Minecraft minecraft, int width, int height, int y, int itemHeight) {
+			super(minecraft, width, height, y, itemHeight);
+		}
+
+		@Override
+		public int getRowWidth() {
+			return Math.max(220, IgnoredModsScreen.this.width - 36);
+		}
+	}
+}

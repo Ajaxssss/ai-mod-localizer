@@ -68,27 +68,52 @@ public final class TranslationCoordinator {
 		int merge(String namespace, Map<String, String> translations) throws Exception;
 	}
 
+	/** 任务规划抽象：默认按 jar 口径增量规划；Phase 5 生产接线使用「有效翻译 + 基线 modified 键」的 {@link IncrementalPlanner}。 */
+	@FunctionalInterface
+	public interface JobPlanner {
+		List<NamespaceJob> plan(ModInfo mod, boolean force);
+	}
+
+	/** 单个 Mod 队列执行结束回调（ok=true 表示该 Mod 所有 namespace 无失败、未被取消，可安全 markDone 基线）。 */
+	@FunctionalInterface
+	public interface ModRunListener {
+		void onModFinished(ModInfo mod, boolean ok);
+	}
+
 	private final GuiState state;
 	private final Translator translator;
 	private final OutputSink sink;
 	private final Runnable onOutputPublished;
+	private final JobPlanner planner;
 	private final java.util.concurrent.ExecutorService queueExecutor;
 	private final AtomicBoolean active = new AtomicBoolean(false);
 
 	private volatile boolean cancelRequested = false;
 	private volatile boolean pauseRequested = false;
 	private volatile CompletableFuture<Void> currentRun = CompletableFuture.completedFuture(null);
+	private volatile ModRunListener modRunListener;
 
 	public TranslationCoordinator(GuiState state, Translator translator, OutputSink sink, Runnable onOutputPublished) {
+		this(state, translator, sink, onOutputPublished, TranslationCoordinator::planNamespaces);
+	}
+
+	public TranslationCoordinator(GuiState state, Translator translator, OutputSink sink, Runnable onOutputPublished,
+			JobPlanner planner) {
 		this.state = java.util.Objects.requireNonNull(state, "state");
 		this.translator = java.util.Objects.requireNonNull(translator, "translator");
 		this.sink = java.util.Objects.requireNonNull(sink, "sink");
 		this.onOutputPublished = onOutputPublished == null ? () -> { } : onOutputPublished;
+		this.planner = planner == null ? TranslationCoordinator::planNamespaces : planner;
 		this.queueExecutor = Executors.newSingleThreadExecutor(r -> {
 			Thread t = new Thread(r, "aiml-translation-queue");
 			t.setDaemon(true);
 			return t;
 		});
+	}
+
+	/** 设置单个 Mod 完成回调（队列线程上调用；ok=true 仅当该 Mod 无失败/取消/写盘错误）。 */
+	public void setModRunListener(ModRunListener listener) {
+		this.modRunListener = listener;
 	}
 
 	// ------------------------------------------------------------------
@@ -101,25 +126,24 @@ public final class TranslationCoordinator {
 	 * @param force {@code false} 只收未译条目（缺少/空白/与英文相同）；{@code true} 收全部英文键（由管理器保护手工锁并强制重译其余键）
 	 */
 	public static List<NamespaceJob> planNamespaces(ModInfo mod, boolean force) {
-		List<NamespaceJob> jobs = new ArrayList<>();
-		if (mod == null || mod.namespaces() == null) {
-			return jobs;
-		}
-		for (NamespaceInfo ns : mod.namespaces()) {
-			if (ns == null || ns.namespace() == null || ns.namespace().isBlank()) {
-				continue;
-			}
-			Map<String, String> entries = new LinkedHashMap<>();
-			for (LanguageEntry entry : ns.entries()) {
-				if (force || !entry.translated()) {
-					entries.put(entry.key(), entry.englishValue());
+		// Phase 5：统一走增量规划（jar 口径：已有效翻译的 jar zh 键受保护，force 也不覆盖）
+		return IncrementalPlanner.plan(mod, EffectiveTranslations.fromJarOnly(mod), force);
+	}
+
+	/** 按本协调器的规划器统计一批 Mod 的待译总条目（用于提交前判断有无任务）。 */
+	public int countPlannedEntries(List<ModInfo> mods, boolean force) {
+		int sum = 0;
+		if (mods != null) {
+			for (ModInfo mod : mods) {
+				if (mod == null) {
+					continue;
+				}
+				for (NamespaceJob job : planner.plan(mod, force)) {
+					sum += job.entries().size();
 				}
 			}
-			if (!entries.isEmpty()) {
-				jobs.add(new NamespaceJob(ns.namespace(), entries));
-			}
 		}
-		return jobs;
+		return sum;
 	}
 
 	/** 某 Mod 在指定模式下的待译总条目数（跨 namespace 聚合）。 */
@@ -224,8 +248,7 @@ public final class TranslationCoordinator {
 		}
 		List<String> allErrors = new ArrayList<>();
 		state.setLastErrors(List.of());
-		int writtenKeys = 0;
-		int writtenFiles = 0;
+		java.util.Map<String, Integer> writtenByNs = new java.util.concurrent.ConcurrentHashMap<>();
 		boolean anyFailed = false;
 		boolean cancelled = false;
 
@@ -234,7 +257,7 @@ public final class TranslationCoordinator {
 				cancelled = true;
 				break;
 			}
-			List<NamespaceJob> jobs = planNamespaces(mod, force);
+			List<NamespaceJob> jobs = planner.plan(mod, force);
 			if (jobs.isEmpty()) {
 				continue;
 			}
@@ -251,16 +274,31 @@ public final class TranslationCoordinator {
 			// 聚合上下文：agg[0]=已完成累计，agg[1]=失败累计，agg[2]=已结束批次数，jobBatch[]=当前请求已上报到的批次序号
 			int[] agg = new int[3];
 			int[] jobBatch = new int[1];
+			int[] modFailed = new int[1];
+			boolean[] modWrote = new boolean[1];
+			final String modId = mod.id();
 			translator.setBatchListener(p -> {
+				// Phase 5「每批落盘」：该批成功的译文立即合并写入 zh_cn.ai.json（中途取消/崩溃/断电已译部分不丢）
+				if (!p.translations().isEmpty()) {
+					try {
+						int fileTotal = sink.merge(p.namespace(), p.translations());
+						writtenByNs.put(modId + "/" + p.namespace(), fileTotal);
+						modWrote[0] = true;
+					} catch (Exception e) {
+						synchronized (allErrors) {
+							allErrors.add(p.namespace() + ": 写入 zh_cn.ai.json 失败（每批落盘） - " + describe(e));
+						}
+						modFailed[0] = 1;
+					}
+				}
 				jobBatch[0] = Math.max(jobBatch[0], p.batchIndex());
 				int completed = agg[0] + p.completedKeys();
 				int failed = agg[1] + p.failedKeys();
 				int batchIdx = agg[2] + p.batchIndex();
 				int batchCnt = agg[2] + p.batchCount();
-				state.onBatchProgress(mod.id(), batchIdx, batchCnt, completed, total, failed);
+				state.onBatchProgress(modId, batchIdx, batchCnt, completed, total, failed);
 			});
 
-			boolean modWrote = false;
 			for (NamespaceJob job : jobs) {
 				if (cancelRequested || Thread.currentThread().isInterrupted()) {
 					cancelled = true;
@@ -276,28 +314,32 @@ public final class TranslationCoordinator {
 				}
 				agg[2] += jobBatch[0];
 
-				// 1) 成功部分（含缓存命中与已成功批次）立即落盘：失败/取消也不丢已译结果
+				// 1) 收尾幂等合并最终结果（缓存命中项也在此写入；每批已写的键重复合并无副作用）
 				Map<String, String> translations = result.translations();
 				if (!translations.isEmpty()) {
 					try {
-						sink.merge(job.namespace(), translations);
-						writtenKeys += translations.size();
-						writtenFiles++;
-						modWrote = true;
+						int fileTotal = sink.merge(job.namespace(), translations);
+						writtenByNs.put(mod.id() + "/" + job.namespace(), fileTotal);
+						modWrote[0] = true;
 					} catch (Exception e) {
-						allErrors.add(job.namespace() + ": 写入 zh_cn.ai.json 失败 - " + describe(e));
-						anyFailed = true;
+						synchronized (allErrors) {
+							allErrors.add(job.namespace() + ": 写入 zh_cn.ai.json 失败 - " + describe(e));
+						}
+						modFailed[0] = 1;
 					}
 				}
 
 				agg[0] += result.completedKeys();
 				agg[1] += result.failedKeys();
-				for (String err : result.errors()) {
-					allErrors.add(job.namespace() + ": " + err);
+				synchronized (allErrors) {
+					for (String err : result.errors()) {
+						allErrors.add(job.namespace() + ": " + err);
+					}
+					state.setLastErrors(allErrors);
 				}
-				state.setLastErrors(allErrors);
 				if (result.failedKeys() > 0) {
 					anyFailed = true;
+					modFailed[0] = 1;
 				}
 				if (result.cancelled()) {
 					cancelled = true;
@@ -307,13 +349,29 @@ public final class TranslationCoordinator {
 				}
 			}
 
+			if (modFailed[0] != 0) {
+				anyFailed = true; // 每批落盘失败等写盘错误也计为失败（该 Mod 不 markDone）
+			}
 			// 2) 该 Mod 至少写出了一个 namespace 文件 → 触发资源包发布/启用/重载（内部自行调度到渲染线程）
-			if (modWrote) {
+			if (modWrote[0]) {
 				try {
 					onOutputPublished.run();
 				} catch (RuntimeException e) {
-					allErrors.add("发布资源包失败: " + describe(e));
-					state.setLastErrors(allErrors);
+					synchronized (allErrors) {
+						allErrors.add("发布资源包失败: " + describe(e));
+						state.setLastErrors(allErrors);
+					}
+				}
+			}
+			// 3) 单个 Mod 完成回调：仅当无失败/写盘错误/取消时 ok=true（调用方据此 markDone 基线）
+			ModRunListener l = modRunListener;
+			if (l != null) {
+				try {
+					l.onModFinished(mod, modFailed[0] == 0 && !cancelled && !cancelRequested);
+				} catch (RuntimeException e) {
+					synchronized (allErrors) {
+						allErrors.add("完成回调异常: " + describe(e));
+					}
 				}
 			}
 			if (cancelled || cancelRequested) {
@@ -322,7 +380,15 @@ public final class TranslationCoordinator {
 			}
 		}
 
-		// 3) 汇总最终状态与界面消息
+		// 4) 汇总最终状态与界面消息（写入键数 = 各 namespace 文件收尾后键数之和）
+		int writtenKeys = 0;
+		int writtenFiles = 0;
+		for (Integer v : writtenByNs.values()) {
+			if (v != null) {
+				writtenKeys += v;
+				writtenFiles++;
+			}
+		}
 		if (cancelled || cancelRequested) {
 			state.setStatus(GuiState.Status.CANCELLED);
 			state.setMessage("翻译已取消（已写入 " + writtenKeys + " 个键）");

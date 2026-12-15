@@ -38,3 +38,6 @@ hs_err_*.log
 replay_*.log
 *.hprof
 *.jfr
+
+# 运行期日志（若从项目根直接启动产生的 logs/）
+/logs/

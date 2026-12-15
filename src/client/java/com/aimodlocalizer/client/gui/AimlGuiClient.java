@@ -4,20 +4,29 @@ import com.aimodlocalizer.AiModLocalizer;
 import com.aimodlocalizer.ai.AIConfig;
 import com.aimodlocalizer.ai.AIProviderType;
 import com.aimodlocalizer.ai.CredentialStore;
-import com.aimodlocalizer.ai.InMemoryCredentialStore;
+import com.aimodlocalizer.ai.FileCredentialStore;
 import com.aimodlocalizer.ai.OpenAICompatibleProvider;
 import com.aimodlocalizer.ai.TranslationCache;
 import com.aimodlocalizer.ai.TranslationManager;
 import com.aimodlocalizer.client.AiModLocalizerClient;
 import com.aimodlocalizer.gui.AiSettingsStore;
 import com.aimodlocalizer.gui.AiTranslationStore;
+import com.aimodlocalizer.gui.AutomationMode;
+import com.aimodlocalizer.gui.AutomationOrchestrator;
+import com.aimodlocalizer.gui.EffectiveTranslations;
 import com.aimodlocalizer.gui.GuiState;
 import com.aimodlocalizer.gui.IgnoreStore;
+import com.aimodlocalizer.gui.IncrementalPlanner;
+import com.aimodlocalizer.gui.ModDiffs;
+import com.aimodlocalizer.gui.ModStateStore;
 import com.aimodlocalizer.gui.TranslationCoordinator;
 import com.aimodlocalizer.pack.ResourcePackPublisher;
-import com.aimodlocalizer.scanner.ModScanner;
+import com.aimodlocalizer.pack.TranslationInputLoader;
 import com.aimodlocalizer.scanner.model.ModInfo;
+import com.aimodlocalizer.scanner.model.NamespaceInfo;
 import com.aimodlocalizer.scanner.model.ScanResult;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import net.minecraft.client.gui.screens.TitleScreen;
 import com.mojang.brigadier.CommandDispatcher;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -67,11 +76,13 @@ public class AimlGuiClient implements ClientModInitializer {
 	private static final String CRED_ACCOUNT = "openai";
 
 	private static final GuiState GUI_STATE = new GuiState();
-	private static final CredentialStore CREDENTIAL_STORE = new InMemoryCredentialStore();
 	private static final TranslationCache TRANSLATION_CACHE = new TranslationCache();
 
+	private static volatile CredentialStore credentialStore;
 	private static volatile IgnoreStore ignoreStore;
 	private static volatile AiSettingsStore settingsStore;
+	private static volatile ModStateStore modStateStore;
+	private static volatile AutomationOrchestrator orchestrator;
 	private static volatile ScanResult scanResult;
 	private static volatile TranslationManager translationManager;
 	private static volatile AIConfig lastConfig;
@@ -92,9 +103,123 @@ public class AimlGuiClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		initialize();
+		// P7：本机持久化凭据在后台预热（DPAPI 解密不占主线程）
+		runOffThread(() -> {
+			try {
+				credentialStore().preload();
+				if (!credentialStore().lastError().isEmpty()) {
+					AiModLocalizer.LOGGER.warn("[AI Mod Localizer] credential preload: {}", credentialStore().lastError());
+				}
+			} catch (Throwable t) {
+				AiModLocalizer.LOGGER.warn("[AI Mod Localizer] credential preload failed: {}", t.getClass().getSimpleName());
+			}
+		});
 		// Fabric API 在客户端命令树建立时（进入世界/连接服务器）回调；回调里统一走 registerCommands。
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) -> registerCommands(dispatcher));
+		// Phase 5：CLIENT_STARTED 后（扫描已在后台线程跑）自动检测新 Mod / 有更新的旧 Mod 并按自动化模式分流
+		try {
+			ClientLifecycleEvents.CLIENT_STARTED.register(mc -> {
+				AiModLocalizerClient.getScanFuture().whenComplete((result, error) -> {
+					if (error != null || result == null) {
+						AiModLocalizer.LOGGER.warn("[AI Mod Localizer] startup scan unavailable for automation: {}",
+								error == null ? "null result" : error.getClass().getSimpleName());
+						return;
+					}
+					scanResult = result;
+					try {
+						mc.execute(() -> runAutomation(mc, result));
+					} catch (Throwable t) {
+						AiModLocalizer.LOGGER.warn("[AI Mod Localizer] automation scheduling failed: {}", t.getClass().getSimpleName());
+					}
+				});
+			});
+		} catch (Throwable t) {
+			AiModLocalizer.LOGGER.error("[AI Mod Localizer] failed to register automation lifecycle hook", t);
+		}
 		registerSmokeIfRequested();
+	}
+
+	/** 翻译输入目录 {@code config/ai_mod_localizer/translations}。 */
+	static Path translationsDir() {
+		return FabricLoader.getInstance().getConfigDir().resolve("ai_mod_localizer").resolve("translations");
+	}
+
+	/** 评估当前扫描并按自动化模式分流（启动自动检测与手动「重新扫描」共用同一入口）。 */
+	public static void runAutomation(Minecraft mc, ScanResult scan) {
+		if (mc == null || scan == null) {
+			return;
+		}
+		initialize();
+		AutomationOrchestrator orch = orchestrator();
+		TranslationInputLoader.LoadResult loaded = new TranslationInputLoader().load(translationsDir());
+		AutomationMode mode = settingsStore.get().automationMode();
+		boolean hasKey = !apiKey().isEmpty();
+		boolean queueActive = coordinator().isActive();
+		Screen current = mc.gui.screen();
+		boolean canPrompt = current == null || current instanceof TitleScreen || current instanceof ModManagementScreen;
+		AutomationOrchestrator.Decision d = orch.evaluate(scan, loaded, mode, hasKey, queueActive, canPrompt,
+				System.currentTimeMillis());
+		for (String n : d.notices()) {
+			AiModLocalizer.LOGGER.info("[AI Mod Localizer] automation | {}", n);
+		}
+		if (d.seededDone() > 0) {
+			AiModLocalizer.LOGGER.info("[AI Mod Localizer] automation | seeded {} already-translated new mod(s) as done", d.seededDone());
+		}
+		if (d.prompt() && !d.promptMods().isEmpty()) {
+			GUI_STATE.clearNotice();
+			mc.gui.setScreen(new NewModPromptScreen(current, d.promptMods(), 0));
+			AiModLocalizer.LOGGER.info("[AI Mod Localizer] automation | prompt shown for {} mod(s) (mode=ASK)", d.promptMods().size());
+			return;
+		}
+		if (d.autoTranslate() && !d.autoTranslateMods().isEmpty()) {
+			GUI_STATE.clearNotice();
+			boolean started = submitTranslations(d.autoTranslateMods(), false);
+			if (!started) {
+				GUI_STATE.setNotice("自动翻译未能启动: " + GUI_STATE.message());
+			}
+			AiModLocalizer.LOGGER.info("[AI Mod Localizer] automation | auto-translate started={} mods={}", started, d.autoTranslateMods().size());
+			return;
+		}
+		if (d.notifyOnly() && !d.noticeMessage().isEmpty()) {
+			GUI_STATE.setNotice(d.noticeMessage());
+		} else if (!d.notices().isEmpty()) {
+			String joined = String.join("；", d.notices());
+			GUI_STATE.setNotice(ModListEntry.trimWithEllipsis(mc.font, joined, Math.max(120, mc.getWindow().getGuiScaledWidth() - 24)));
+		}
+	}
+
+	/** 手动「重新扫描」：后台线程重扫，完成回到主线程后刷新缓存并跑同一套自动化评估。 */
+	public static void rescanAndRunAutomation() {
+		initialize();
+		if (AiModLocalizerClient.isScanning()) {
+			GUI_STATE.setMessage("正在扫描 Mod…");
+			return;
+		}
+		GUI_STATE.setScanning(true);
+		GUI_STATE.setMessage("正在扫描 Mod…");
+		AiModLocalizerClient.rescanAsync().whenComplete((result, error) -> {
+			Minecraft mc = Minecraft.getInstance();
+			if (mc == null) {
+				GUI_STATE.setScanning(false);
+				return;
+			}
+			mc.execute(() -> {
+				GUI_STATE.setScanning(false);
+				if (error != null) {
+					GUI_STATE.setError("扫描失败: " + (error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage()));
+					return;
+				}
+				if (result == null) {
+					GUI_STATE.setError("扫描失败: 无结果");
+					return;
+				}
+				scanResult = result;
+				runAutomation(mc, result);
+				if (GUI_STATE.message().equals("正在扫描 Mod…")) {
+					GUI_STATE.clearMessage();
+				}
+			});
+		});
 	}
 
 	/**
@@ -185,8 +310,19 @@ public class AimlGuiClient implements ClientModInitializer {
 				}
 				case 100 -> {
 					ScanResult sr = scanResult();
-					List<ModInfo> list = (sr != null && !sr.mods().isEmpty()) ? List.of(sr.mods().get(0)) : List.of();
-					mc.gui.setScreen(new NewModPromptScreen(new ModManagementScreen(null), list));
+					List<ModDiffs.ModDiff> diffList = new ArrayList<>();
+					if (sr != null && !sr.mods().isEmpty()) {
+						ModInfo picked = sr.mods().get(0);
+						for (ModInfo m : sr.mods()) {
+							ModDiffs.ModDiff d = modDiffOf(m);
+							if (d.state() == ModDiffs.State.NEW || d.state() == ModDiffs.State.UPDATED) {
+								picked = m;
+								break;
+							}
+						}
+						diffList.add(modDiffOf(picked));
+					}
+					mc.gui.setScreen(new NewModPromptScreen(new ModManagementScreen(null), diffList, 0));
 					AiModLocalizer.LOGGER.info("[smoke] opened NewModPromptScreen");
 				}
 				case 112 -> {
@@ -289,23 +425,25 @@ public class AimlGuiClient implements ClientModInitializer {
 		return GUI_STATE;
 	}
 
+	/** P7：凭据存储（Windows 上为 DPAPI 加密落盘的 {@link FileCredentialStore}，否则降级内存实现）。 */
 	public static CredentialStore credentialStore() {
-		return CREDENTIAL_STORE;
+		initialize();
+		return credentialStore;
 	}
 
 	/** 当前已保存的 API key（不存在返回空串）。 */
 	public static String apiKey() {
-		return CREDENTIAL_STORE.get(CRED_SERVICE, CRED_ACCOUNT).orElse("");
+		return credentialStore().get(CRED_SERVICE, CRED_ACCOUNT).orElse("");
 	}
 
 	public static void saveApiKey(String key) {
 		if (key != null && !key.isBlank()) {
-			CREDENTIAL_STORE.store(CRED_SERVICE, CRED_ACCOUNT, key);
+			credentialStore().store(CRED_SERVICE, CRED_ACCOUNT, key);
 		}
 	}
 
 	public static void clearApiKey() {
-		CREDENTIAL_STORE.clear(CRED_SERVICE, CRED_ACCOUNT);
+		credentialStore().clear(CRED_SERVICE, CRED_ACCOUNT);
 	}
 
 	public static IgnoreStore ignoreStore() {
@@ -316,6 +454,96 @@ public class AimlGuiClient implements ClientModInitializer {
 	public static AiSettingsStore settingsStore() {
 		initialize();
 		return settingsStore;
+	}
+
+	/** M2：Mod 状态档案（本机持久化）。 */
+	public static ModStateStore modStateStore() {
+		initialize();
+		return modStateStore;
+	}
+
+	/** Phase 5 自动化编排器（P1 本次跳过集合 / 决策去重 / 删除键清理钩子）。 */
+	public static AutomationOrchestrator orchestrator() {
+		initialize();
+		AutomationOrchestrator o = orchestrator;
+		if (o == null) {
+			synchronized (AimlGuiClient.class) {
+				if (orchestrator == null) {
+					orchestrator = new AutomationOrchestrator(ignoreStore, modStateStore,
+							AimlGuiClient::cleanupRemovedKeys, ResourcePackPublisher::publishAndActivate);
+				}
+				o = orchestrator;
+			}
+		}
+		return o;
+	}
+
+	/**
+	 * 删除键清理（P5）：对 Mod 当前与基线中的全部 namespace，把 {@code zh_cn.ai.json} 中不在当前英文键全集里的机译删掉
+	 * （{@code retainKeys} 只保留交集、不新增不覆盖）；人工 {@code zh_cn.json} 绝不改动。返回移除的机译键数。
+	 */
+	static int cleanupRemovedKeys(ModInfo mod, EffectiveTranslations.ModEffective effective) {
+		if (mod == null) {
+			return 0;
+		}
+		java.util.Map<String, java.util.Set<String>> validByNs = new java.util.TreeMap<>();
+		if (mod.namespaces() != null) {
+			for (NamespaceInfo ns : mod.namespaces()) {
+				if (ns == null || ns.namespace() == null) {
+					continue;
+				}
+				java.util.Set<String> keys = new java.util.TreeSet<>();
+				for (com.aimodlocalizer.scanner.model.LanguageEntry e : ns.entries()) {
+					keys.add(e.key());
+				}
+				validByNs.put(ns.namespace(), keys);
+			}
+		}
+		ModStateStore.ModRecord baseline = modStateStore.get(mod.id()).orElse(null);
+		java.util.Set<String> allNs = new java.util.TreeSet<>(validByNs.keySet());
+		if (baseline != null) {
+			allNs.addAll(baseline.namespaces().keySet());
+		}
+		AiTranslationStore store = new AiTranslationStore(translationsDir());
+		int removed = 0;
+		for (String ns : allNs) {
+			try {
+				removed += store.retainKeys(ns, validByNs.getOrDefault(ns, java.util.Set.of())).size();
+			} catch (java.io.IOException e) {
+				AiModLocalizer.LOGGER.warn("[AI Mod Localizer] retainKeys failed for {}/{}: {}", mod.id(), ns, e.getClass().getSimpleName());
+			}
+		}
+		return removed;
+	}
+
+	/** Phase 5 增量规划：有效翻译（人工/jar/generated）+ 基线 modified 键 + force 语义；见 {@link IncrementalPlanner}。 */
+	static List<TranslationCoordinator.NamespaceJob> planJobs(ModInfo mod, boolean force) {
+		if (mod == null) {
+			return List.of();
+		}
+		initialize();
+		TranslationInputLoader.LoadResult loaded = new TranslationInputLoader().load(translationsDir());
+		ModStateStore.ModRecord baseline = modStateStore.get(mod.id()).orElse(null);
+		EffectiveTranslations.ModEffective eff = EffectiveTranslations.forMod(mod, loaded, baseline);
+		java.util.Set<String> modified = new java.util.TreeSet<>();
+		for (java.util.Set<String> keys : ModDiffs.modifiedKeysByNamespace(mod, baseline).values()) {
+			modified.addAll(keys);
+		}
+		return IncrementalPlanner.plan(mod, eff, modified, force);
+	}
+
+	/** 某 Mod 当前（相对状态基线）的差异（GUI 列表/详情用；不修改状态）。 */
+	public static ModDiffs.ModDiff modDiffOf(ModInfo mod) {
+		initialize();
+		ModStateStore.ModRecord baseline = modStateStore.get(mod.id()).orElse(null);
+		return ModDiffs.diff(mod, baseline);
+	}
+
+	/** 对当前扫描结果计算每个 Mod 的有效翻译（覆盖人工 zh_cn.json 与机译 ai.json）。 */
+	public static java.util.Map<String, EffectiveTranslations.ModEffective> effectiveMap(ScanResult scan) {
+		initialize();
+		TranslationInputLoader.LoadResult loaded = new TranslationInputLoader().load(translationsDir());
+		return EffectiveTranslations.forScan(scan, loaded, modStateStore);
 	}
 
 	/** 最近一次扫描结果；尚未扫描时为 {@code null}。 */
@@ -334,22 +562,6 @@ public class AimlGuiClient implements ClientModInitializer {
 		if (mc != null) {
 			mc.gui.setScreen(target);
 		}
-	}
-
-	/**
-	 * 后台重新扫描并回调（回调在渲染线程执行）。扫描本身在后台线程做，避免阻塞渲染线程。
-	 */
-	public static void rescanAsync(Runnable onDone) {
-		runOffThread(() -> {
-			ScanResult result = new ModScanner().scan();
-			Minecraft mc = Minecraft.getInstance();
-			mc.execute(() -> {
-				scanResult = result;
-				if (onDone != null) {
-					onDone.run();
-				}
-			});
-		});
 	}
 
 	// ------------------------------------------------------------------
@@ -407,7 +619,7 @@ public class AimlGuiClient implements ClientModInitializer {
 		}
 		List<ModInfo> withWork = new ArrayList<>();
 		for (ModInfo mod : mods) {
-			if (mod != null && TranslationCoordinator.plannedEntryCount(mod, force) > 0) {
+			if (mod != null) {
 				withWork.add(mod);
 			}
 		}
@@ -418,6 +630,11 @@ public class AimlGuiClient implements ClientModInitializer {
 		TranslationCoordinator c = coordinator();
 		if (c.isActive()) {
 			GUI_STATE.setError("已有翻译任务正在运行，请先在「翻译任务」页等待完成或取消");
+			return false;
+		}
+		// 增量口径：没有待译/变更键（或全被人工/jar 保护）→ 不入队，不花钱
+		if (c.countPlannedEntries(withWork, force) == 0) {
+			GUI_STATE.setMessage("没有需要翻译的条目");
 			return false;
 		}
 		GUI_STATE.clearMessage();
@@ -453,12 +670,20 @@ public class AimlGuiClient implements ClientModInitializer {
 		if (c == null) {
 			synchronized (AimlGuiClient.class) {
 				if (coordinator == null) {
-					Path translationsDir = FabricLoader.getInstance().getConfigDir()
-							.resolve("ai_mod_localizer").resolve("translations");
+					Path translationsDir = translationsDir();
 					AiTranslationStore store = new AiTranslationStore(translationsDir);
-					coordinator = new TranslationCoordinator(GUI_STATE, TRANSLATOR,
+					TranslationCoordinator created = new TranslationCoordinator(GUI_STATE, TRANSLATOR,
 							(ns, tr) -> store.mergeAndWrite(ns, tr).totalKeys(),
-							ResourcePackPublisher::publishAndActivate);
+							ResourcePackPublisher::publishAndActivate,
+							AimlGuiClient::planJobs);
+					// 队列完成每个 Mod（无失败/取消/写盘错误）即 markDone 基线：下次启动不再询问/重译已完成部分
+					created.setModRunListener((finishedMod, ok) -> {
+						if (ok && finishedMod != null) {
+							modStateStore.markDone(finishedMod.id(), finishedMod.version(),
+									ModStateStore.snapshotsOf(finishedMod), System.currentTimeMillis());
+						}
+					});
+					coordinator = created;
 				}
 				c = coordinator;
 			}
@@ -493,8 +718,10 @@ public class AimlGuiClient implements ClientModInitializer {
 			return;
 		}
 		Path dir = FabricLoader.getInstance().getConfigDir().resolve("ai_mod_localizer");
+		credentialStore = FileCredentialStore.create(dir.resolve("credentials.dat"));
 		ignoreStore = IgnoreStore.load(dir.resolve("ignored_mods.json"));
 		settingsStore = AiSettingsStore.load(dir.resolve("ai_config.json"));
+		modStateStore = ModStateStore.load(dir.resolve("mod_state.json"));
 		initialized = true;
 	}
 

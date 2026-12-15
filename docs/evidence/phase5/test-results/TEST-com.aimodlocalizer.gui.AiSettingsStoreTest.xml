@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aimodlocalizer.gui.AiSettingsStoreTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-15T16:38:48.228Z" hostname="QROYS" time="0.069">
+  <properties/>
+  <testcase name="invalidValuesAreClampedBySettingsConstructorAndOnSave(Path)" classname="com.aimodlocalizer.gui.AiSettingsStoreTest" time="0.013"/>
+  <testcase name="brokenJsonFallsBackToDefaults(Path)" classname="com.aimodlocalizer.gui.AiSettingsStoreTest" time="0.007"/>
+  <testcase name="jsonContainsNoApiKeyField(Path)" classname="com.aimodlocalizer.gui.AiSettingsStoreTest" time="0.011"/>
+  <testcase name="missingFileFallsBackToDefaults(Path)" classname="com.aimodlocalizer.gui.AiSettingsStoreTest" time="0.004"/>
+  <testcase name="roundTrip(Path)" classname="com.aimodlocalizer.gui.AiSettingsStoreTest" time="0.01"/>
+  <testcase name="oversizedValuesAreClampedToUpperLimits()" classname="com.aimodlocalizer.gui.AiSettingsStoreTest" time="0.0"/>
+  <testcase name="corruptOutOfRangeFileIsClampedOnLoadAndAIConfigDoesNotThrow(Path)" classname="com.aimodlocalizer.gui.AiSettingsStoreTest" time="0.005"/>
+  <testcase name="automationModeDefaultsToAskWhenMissingFromOldConfig(Path)" classname="com.aimodlocalizer.gui.AiSettingsStoreTest" time="0.006"/>
+  <testcase name="defaultsAreSane()" classname="com.aimodlocalizer.gui.AiSettingsStoreTest" time="0.001"/>
+  <testcase name="automationModePersistsAcrossReload(Path)" classname="com.aimodlocalizer.gui.AiSettingsStoreTest" time="0.008"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

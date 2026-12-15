@@ -1,0 +1,35 @@
+Phase 5（自动化与增量翻译）全量测试计数（./gradlew test，默认无 key）
+日期: 2026-12-16
+
+总计: tests=209, passed=208, skipped=1 (DeepSeekE2ETest 缺 key 自动禁用), failures=0, errors=0
+
+Phase 4 既有 149；Phase 5 新增 60：FileCredentialStoreTest(8)、DpapiBlobCipherTest(3，Windows 真 DPAPI)、ModStateStoreTest(8)、ModDiffsTest(7)、EffectiveTranslationsTest(4)、IncrementalPlannerTest(5)、AutomationOrchestratorTest(13)、AiTranslationStoreTest +3(retainKeys)、TranslationCoordinatorTest +2(中断恢复/失败保留)、TranslationManagerTest +1(每批译文)、AiSettingsStoreTest +2(自动化模式)、ResourcePackGeneratorTest +3(新口径/未声明保留/keepPrevious)
+
+按套件：
+testsuite name="com.aimodlocalizer.ai.AIConfigTest" tests="2" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.ai.DeepSeekE2ETest" tests="1" skipped="1" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.ai.DpapiBlobCipherTest" tests="3" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.ai.FileCredentialStoreTest" tests="8" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.ai.OpenAICompatibleProviderTest" tests="7" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.ai.ThrottlerTest" tests="3" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.ai.TranslationCacheTest" tests="7" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.ai.TranslationManagerTest" tests="11" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.ai.TranslationValidatorTest" tests="18" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.gui.AiSettingsFormTest" tests="7" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.gui.AiSettingsStoreTest" tests="10" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.gui.AiTranslationStoreTest" tests="9" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.gui.AutomationOrchestratorTest" tests="14" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.gui.EffectiveTranslationsTest" tests="4" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.gui.GuiStateTest" tests="6" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.gui.IgnoreStoreTest" tests="4" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.gui.IncrementalPlannerTest" tests="5" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.gui.ModDiffsTest" tests="7" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.gui.ModStateStoreTest" tests="8" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.gui.TranslationCoordinatorTest" tests="12" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.pack.PackFormatRegistryTest" tests="5" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.pack.PackMetadataWriterTest" tests="6" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.pack.ResourcePackGeneratorTest" tests="15" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.pack.TranslationInputLoaderTest" tests="9" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.scanner.LanguageExtractorTest" tests="12" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.scanner.ScanEngineTest" tests="7" skipped="0" failures="0" errors="0"
+testsuite name="com.aimodlocalizer.scanner.TranslationCoverageTest" tests="9" skipped="0" failures="0" errors="0"

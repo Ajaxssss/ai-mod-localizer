@@ -132,4 +132,62 @@ class AiTranslationStoreTest {
 		assertEquals("AI译文", ai.get("k").getAsString());
 		assertEquals("AI译文2", ai.get("k2").getAsString());
 	}
+
+	// ------------------------------------------------------------------
+	// P5/M4：删除键清理 retainKeys（只保留交集，不新增不覆盖，不碰人工文件）
+	// ------------------------------------------------------------------
+
+	@Test
+	void retainKeysRemovesOnlyMissingKeysWithoutAddingOrOverwriting(@TempDir Path dir) throws IOException {
+		Path nsDir = dir.resolve("mymod");
+		Files.createDirectories(nsDir);
+		Path human = nsDir.resolve("zh_cn.json");
+		String humanContent = "{\"a\":\"人工A\"}";
+		Files.writeString(human, humanContent, StandardCharsets.UTF_8);
+
+		AiTranslationStore store = new AiTranslationStore(dir);
+		store.mergeAndWrite("mymod", map("a", "AI-A", "b", "AI-B", "c", "AI-C"));
+		Path aiFile = nsDir.resolve(AiTranslationStore.AI_FILE);
+
+		// validKeys 含新键 new1（不得新增）与 a/c（保留原值），b 不在其中 → 只删 b
+		java.util.List<String> removed = store.retainKeys("mymod", java.util.Set.of("a", "c", "new1"));
+		assertEquals(java.util.List.of("b"), removed);
+		JsonObject after = readJson(aiFile);
+		assertEquals(2, after.size());
+		assertEquals("AI-A", after.get("a").getAsString(), "已有键值不得被覆盖");
+		assertEquals("AI-C", after.get("c").getAsString());
+		assertFalse(after.has("new1"), "retainKeys 不得新增键");
+		assertFalse(after.has("b"));
+		assertEquals(humanContent, Files.readString(human, StandardCharsets.UTF_8), "人工 zh_cn.json 绝不被触碰");
+
+		// 无键被移除 → 返回空且不写盘（内容保持一致）
+		String before = Files.readString(aiFile, StandardCharsets.UTF_8);
+		assertTrue(store.retainKeys("mymod", java.util.Set.of("a", "c")).isEmpty());
+		assertEquals(before, Files.readString(aiFile, StandardCharsets.UTF_8));
+	}
+
+	@Test
+	void retainKeysOnMissingFileDoesNothingAndAllRemovedLeavesEmptyObject(@TempDir Path dir) throws IOException {
+		AiTranslationStore store = new AiTranslationStore(dir);
+		assertTrue(store.retainKeys("nosuch", java.util.Set.of("k")).isEmpty());
+		assertFalse(Files.exists(dir.resolve("nosuch").resolve(AiTranslationStore.AI_FILE)), "不应凭空建文件");
+
+		store.mergeAndWrite("mymod", map("k1", "一", "k2", "二"));
+		java.util.List<String> removed = store.retainKeys("mymod", java.util.Set.of());
+		assertEquals(java.util.List.of("k1", "k2"), removed);
+		Path aiFile = dir.resolve("mymod").resolve(AiTranslationStore.AI_FILE);
+		assertTrue(Files.isRegularFile(aiFile));
+		assertEquals(0, readJson(aiFile).size(), "全部失效时写空对象（合法 JSON）");
+	}
+
+	@Test
+	void retainKeysOnCorruptFileReturnsEmptyAndDoesNotThrow(@TempDir Path dir) throws IOException {
+		Path nsDir = dir.resolve("mymod");
+		Files.createDirectories(nsDir);
+		Files.writeString(nsDir.resolve(AiTranslationStore.AI_FILE), "{ broken", StandardCharsets.UTF_8);
+		AiTranslationStore store = new AiTranslationStore(dir);
+		assertTrue(store.retainKeys("mymod", java.util.Set.of("k")).isEmpty());
+		assertEquals("{ broken", Files.readString(nsDir.resolve(AiTranslationStore.AI_FILE), StandardCharsets.UTF_8),
+				"损坏旧文件不在 retainKeys 中处理（留给后续写入时备份重建）");
+	}
 }

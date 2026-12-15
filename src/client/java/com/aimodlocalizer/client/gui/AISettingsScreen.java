@@ -7,6 +7,8 @@ import com.aimodlocalizer.ai.TranslateBatchRequest;
 import com.aimodlocalizer.ai.TranslateBatchResult;
 import com.aimodlocalizer.gui.AiSettingsForm;
 import com.aimodlocalizer.gui.AiSettingsStore;
+import com.aimodlocalizer.gui.AutomationMode;
+import com.aimodlocalizer.scanner.model.ScanResult;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
@@ -45,10 +47,11 @@ public class AISettingsScreen extends Screen {
 	private static final int INPUT_X = 140;
 	private static final int INPUT_W = 200;
 	private static final int INPUT_H = 20;
-	private static final int ROW_COUNT = 8;
+	private static final int ROW_COUNT = 9;
 	private static final int SCROLLBAR_HIT = 12;
 	private static final String[] LABELS = {
-			"Provider", "Base URL", "API Key", "Model ID", "Temperature", "Batch Size", "Timeout(s)", "Retry Count"
+			"Provider", "Base URL", "API Key", "Model ID", "Temperature", "Batch Size", "Timeout(s)", "Retry Count",
+			"自动化模式"
 	};
 
 	private final Screen parent;
@@ -60,6 +63,7 @@ public class AISettingsScreen extends Screen {
 	private EditBox batchBox;
 	private EditBox timeoutBox;
 	private EditBox retryBox;
+	private CycleButton<AutomationMode> automationButton;
 
 	private final List<AbstractWidget> scrollWidgets = new ArrayList<>();
 	private final List<Integer> scrollBaseY = new ArrayList<>();
@@ -125,7 +129,7 @@ public class AISettingsScreen extends Screen {
 		apiKeyBox = new EditBox(font, 0, 0, INPUT_W, INPUT_H, Component.literal("API Key"));
 		apiKeyBox.setMaxLength(512);
 		apiKeyBox.setValue("");
-		apiKeyBox.setHint(Component.literal(AimlGuiClient.apiKey().isEmpty() ? "未设置" : "已保存，输入覆盖"));
+		apiKeyBox.setHint(Component.literal(savedKeyHint()));
 		addScrollable(apiKeyBox, 2);
 
 		modelBox = new EditBox(font, 0, 0, INPUT_W, INPUT_H, Component.literal("Model ID"));
@@ -150,6 +154,15 @@ public class AISettingsScreen extends Screen {
 		retryBox.setMaxLength(3);
 		retryBox.setValue(String.valueOf(s.maxRetries()));
 		addScrollable(retryBox, 7);
+
+		// Phase 5 P6：自动化模式（每次询问 / 自动翻译 / 仅通知），同时作用于新 Mod 与有内容变化的旧 Mod
+		automationButton = CycleButton.<AutomationMode>builder(m -> Component.literal(m.label()), () -> AutomationMode.ASK)
+				.withValues(List.of(AutomationMode.values()))
+				.displayOnlyValue()
+				.create(0, 0, INPUT_W, INPUT_H, Component.literal("自动化模式"), (btn, v) -> {
+				});
+		automationButton.setValue(s.automationMode() == null ? AutomationMode.ASK : s.automationMode());
+		addScrollable(automationButton, 8);
 
 		int bw = 60;
 		int bh = 20;
@@ -237,7 +250,9 @@ public class AISettingsScreen extends Screen {
 		String msg = AimlGuiClient.guiState().message();
 		int color;
 		if (msg.isEmpty()) {
-			msg = "提示：API Key 仅保存在本次运行内存中，重启游戏后需重新输入";
+			msg = AimlGuiClient.credentialStore().isPersistent()
+					? "提示：API Key 已用 Windows DPAPI 加密保存（仅当前用户可解密，重启自动读回）"
+					: "提示：API Key 仅保存在本次运行内存中，重启游戏后需重新输入";
 			color = 0xFF888888;
 		} else {
 			color = AimlGuiClient.guiState().isErrorMessage() ? 0xFFFF5555 : 0xFFFFFF55;
@@ -338,27 +353,48 @@ public class AISettingsScreen extends Screen {
 			return; // 非法输入：不落盘、不构造 AIConfig
 		}
 		AiSettingsStore.Settings prev = AimlGuiClient.settingsStore().get();
+		AutomationMode mode = automationButton == null ? AutomationMode.ASK
+				: (automationButton.getValue() == null ? AutomationMode.ASK : automationButton.getValue());
 		AiSettingsStore.Settings s = new AiSettingsStore.Settings(AiSettingsStore.PROVIDER_OPENAI,
-				p.baseUrl(), p.model(), p.temperature(), prev.maxTokens(), p.timeoutSeconds(), p.maxRetries(), p.batchSize());
+				p.baseUrl(), p.model(), p.temperature(), prev.maxTokens(), p.timeoutSeconds(), p.maxRetries(),
+				p.batchSize(), mode);
 		AimlGuiClient.settingsStore().save(s);
 
 		String key = apiKeyBox.getValue();
 		if (key != null && !key.isBlank()) {
 			AimlGuiClient.saveApiKey(key);
 			apiKeyBox.setValue("");
-			apiKeyBox.setHint(Component.literal("已保存，输入覆盖"));
+			apiKeyBox.setHint(Component.literal(AimlGuiClient.credentialStore().isPersistent() ? "已加密保存，输入覆盖" : "已保存，输入覆盖"));
 		}
 		boolean active = AimlGuiClient.isTranslationActive();
 		AimlGuiClient.guiState().setMessage(active
 				? "设置已保存（正在进行的任务仍使用旧设置，新设置将在下一次任务生效）"
 				: "设置已保存");
+		// P6：切到「自动翻译」保存后若有待处理 Mod 且有 key → 立即按增量流程处理（无 key 时编排器降级为仅通知）
+		if (mode == AutomationMode.AUTO_TRANSLATE) {
+			ScanResult sr = AimlGuiClient.scanResult();
+			Minecraft mc = Minecraft.getInstance();
+			if (sr != null && mc != null) {
+				AimlGuiClient.runAutomation(mc, sr);
+			}
+		}
+	}
+
+	private static String savedKeyHint() {
+		boolean has = !AimlGuiClient.apiKey().isEmpty();
+		if (!has) {
+			return "未设置";
+		}
+		return AimlGuiClient.credentialStore().isPersistent() ? "已加密保存，输入覆盖" : "已保存，输入覆盖";
 	}
 
 	private void deleteCredential() {
 		AimlGuiClient.clearApiKey();
 		apiKeyBox.setValue("");
 		apiKeyBox.setHint(Component.literal("未设置"));
-		AimlGuiClient.guiState().setMessage("凭据已从内存删除（重启后需重新输入）");
+		AimlGuiClient.guiState().setMessage(AimlGuiClient.credentialStore().isPersistent()
+				? "凭据已从本机加密文件删除（重启后需重新输入）"
+				: "凭据已从内存删除（重启后需重新输入）");
 	}
 
 	private static double clamp01(double v) {

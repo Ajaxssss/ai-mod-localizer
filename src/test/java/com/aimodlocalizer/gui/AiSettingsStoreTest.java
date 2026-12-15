@@ -10,6 +10,8 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import com.aimodlocalizer.gui.AutomationMode;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -125,5 +127,28 @@ class AiSettingsStoreTest {
 		Path file = dir.resolve("ai_config.json");
 		Files.writeString(file, "{ broken json !!");
 		assertEquals(AiSettingsStore.Settings.defaults(), AiSettingsStore.load(file).get());
+	}
+
+	@Test
+	void automationModeDefaultsToAskWhenMissingFromOldConfig(@TempDir Path dir) throws IOException {
+		Path file = dir.resolve("ai_config.json");
+		// 旧版（Phase 4）配置没有 automationMode 字段 → 缺字段回落默认 ASK
+		Files.writeString(file, "{\"provider\":\"OPENAI\",\"baseUrl\":\"https://api.deepseek.com\",\"model\":\"deepseek-chat\","
+				+ "\"temperature\":0.3,\"maxTokens\":4096,\"timeoutSeconds\":60,\"maxRetries\":2,\"batchSize\":50}");
+		AiSettingsStore.Settings s = AiSettingsStore.load(file).get();
+		assertEquals(AutomationMode.ASK, s.automationMode());
+		assertEquals(AutomationMode.ASK, AiSettingsStore.Settings.defaults().automationMode(), "默认必须是最保守的每次询问");
+	}
+
+	@Test
+	void automationModePersistsAcrossReload(@TempDir Path dir) {
+		Path file = dir.resolve("ai_config.json");
+		AiSettingsStore store = AiSettingsStore.load(file);
+		store.save(new AiSettingsStore.Settings("OPENAI", "https://api.deepseek.com", "deepseek-chat", 0.3,
+				4096, 60, 2, 50, AutomationMode.AUTO_TRANSLATE));
+		assertEquals(AutomationMode.AUTO_TRANSLATE, AiSettingsStore.load(file).get().automationMode());
+		store.save(new AiSettingsStore.Settings("OPENAI", "https://api.deepseek.com", "deepseek-chat", 0.3,
+				4096, 60, 2, 50, AutomationMode.NOTIFY_ONLY));
+		assertEquals(AutomationMode.NOTIFY_ONLY, AiSettingsStore.load(file).get().automationMode());
 	}
 }

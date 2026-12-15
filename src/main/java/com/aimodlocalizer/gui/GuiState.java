@@ -59,6 +59,10 @@ public final class GuiState {
 	private volatile boolean messageError = false;
 	/** 最近一次翻译任务的错误明细（失败/超时/校验原因，最多保留若干条，供任务页展示）。 */
 	private volatile java.util.List<String> lastErrors = java.util.List.of();
+	/** Phase 5：后台扫描进行中标志（M1：界面显示「正在扫描 Mod…」）。 */
+	private volatile boolean scanning = false;
+	/** Phase 5：自动化通知横幅（「发现 N 个新 Mod… / 仅通知模式…」，列表页顶部展示；切屏/处理后清除）。 */
+	private volatile String notice = "";
 
 	public Snapshot snapshot() {
 		return snapshot;
@@ -91,6 +95,27 @@ public final class GuiState {
 
 	public java.util.List<String> lastErrors() {
 		return lastErrors;
+	}
+
+	public boolean isScanning() {
+		return scanning;
+	}
+
+	public void setScanning(boolean scanning) {
+		this.scanning = scanning;
+	}
+
+	/** Phase 5 自动化通知横幅文本（无则空串）。 */
+	public String notice() {
+		return notice;
+	}
+
+	public void setNotice(String notice) {
+		this.notice = notice == null ? "" : notice;
+	}
+
+	public void clearNotice() {
+		this.notice = "";
 	}
 
 	public void setLastErrors(java.util.List<String> errors) {

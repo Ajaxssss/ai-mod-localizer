@@ -50,10 +50,18 @@ public final class TranslationManager implements AutoCloseable {
 		void onBatch(BatchProgress progress);
 	}
 
-	/** 单批进度（供 {@link BatchProgressListener} 使用）。 */
-	public record BatchProgress(String modId, int batchIndex, int batchCount, int completedKeys, int totalKeys, int failedKeys) {
+	/**
+	 * 单批进度（供 {@link BatchProgressListener} 使用）。
+	 *
+	 * <p>Phase 5：额外携带该批本次成功得到的译文 {@code translations}（key → 中文）与所属 {@code namespace}，
+	 * 供队列协调器「每批落盘」——翻译中途取消/崩溃/断电时，已完成批次已写入 {@code zh_cn.ai.json}，重启只补剩余键。</p>
+	 */
+	public record BatchProgress(String modId, String namespace, int batchIndex, int batchCount,
+			int completedKeys, int totalKeys, int failedKeys, Map<String, String> translations) {
 		public BatchProgress {
 			modId = modId == null ? "" : modId;
+			namespace = namespace == null ? "" : namespace;
+			translations = translations == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(translations));
 		}
 	}
 
@@ -288,10 +296,12 @@ public final class TranslationManager implements AutoCloseable {
 				batch.put(key, input.get(key));
 			}
 			Map<String, String> translated = translateBatchWithRetry(batch, request, targetLang, errors);
+			Map<String, String> batchTranslations = new LinkedHashMap<>();
 			for (String key : batchKeys) {
 				String value = translated.get(key);
 				if (value != null) {
 					output.put(key, value);
+					batchTranslations.put(key, value);
 					cache.put(modId, namespace, key, input.get(key), targetLang, model, promptVersion, value);
 					aiCount++;
 				} else {
@@ -299,7 +309,8 @@ public final class TranslationManager implements AutoCloseable {
 				}
 			}
 			notifyProgress(cachedCount + aiCount, total, failedCount);
-			notifyBatch(new BatchProgress(modId, batchIndex, batchCount, cachedCount + aiCount, total, failedCount));
+			notifyBatch(new BatchProgress(modId, namespace, batchIndex, batchCount, cachedCount + aiCount, total,
+					failedCount, batchTranslations));
 		}
 
 		boolean wasCancelled = cancelled.get();

@@ -334,4 +334,34 @@ class TranslationManagerTest {
 			manager.close();
 		}
 	}
+
+	@Test
+	void batchProgressCarriesNamespaceAndBatchTranslationsForPerBatchPersistence() throws Exception {
+		try (MockOpenAiServer server = new MockOpenAiServer(echoTranslator(0))) {
+			OpenAICompatibleProvider provider = new OpenAICompatibleProvider(server.url(), "");
+			TranslationManager manager = new TranslationManager(provider, config(server.url(), 30, 0, 1),
+					new TranslationCache(), null, Throttler.disabled());
+			java.util.List<TranslationManager.BatchProgress> events = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+			manager.setBatchProgressListener(p -> {
+				if (!p.translations().isEmpty()) {
+					events.add(p);
+				}
+			});
+			manager.translate(new TranslationManager.TranslateRequest("modx", "ns_real", "zh_cn", threeEntries()))
+					.get(30, TimeUnit.SECONDS);
+			assertEquals(3, events.size(), "batchSize=1 → 每批一次带译文的进度回调");
+			java.util.Map<String, String> merged = new LinkedHashMap<>();
+			for (TranslationManager.BatchProgress p : events) {
+				assertEquals("ns_real", p.namespace(), "进度必须带真实 namespace");
+				assertEquals("modx", p.modId());
+				assertEquals(3, p.batchCount());
+				assertEquals(1, p.translations().size());
+				merged.putAll(p.translations());
+			}
+			assertEquals("译:One", merged.get("k1"));
+			assertEquals("译:Two", merged.get("k2"));
+			assertEquals("译:Three", merged.get("k3"));
+			manager.close();
+		}
+	}
 }

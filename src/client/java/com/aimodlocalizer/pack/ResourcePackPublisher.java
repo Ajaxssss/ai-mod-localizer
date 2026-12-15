@@ -4,6 +4,7 @@ import com.aimodlocalizer.AiModLocalizer;
 import com.aimodlocalizer.pack.ResourcePackGenerator.PublishRequest;
 import com.aimodlocalizer.pack.ResourcePackGenerator.PublishResult;
 import com.aimodlocalizer.pack.TranslationInputLoader.LoadResult;
+import com.aimodlocalizer.pack.NamespaceTranslations;
 
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
@@ -15,6 +16,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.Comparator;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -64,6 +70,8 @@ public final class ResourcePackPublisher {
 
 	/** single-flight 标记：publish/publish→reload 整个流程进行中为 true，防止重复触发并发换目录或复用 pendingReload。 */
 	private static final AtomicBoolean IN_FLIGHT = new AtomicBoolean(false);
+	/** Phase 5：single-flight 被跳过期间若有新请求到来，置位补发标记；释放锁时自动重跑一次（否则翻译写完后的发布会被吞）。 */
+	private static final AtomicBoolean RERUN = new AtomicBoolean(false);
 
 	private ResourcePackPublisher() {
 	}
@@ -84,22 +92,98 @@ public final class ResourcePackPublisher {
 				return;
 			}
 			if (!IN_FLIGHT.compareAndSet(false, true)) {
-				AiModLocalizer.LOGGER.info("[AI Mod Localizer] pack publish | skipped: another publish/reload is in progress");
+				// 已有发布/重载在途：记下补发标记，等当前流程释放锁时自动重跑一次
+				RERUN.set(true);
+				AiModLocalizer.LOGGER.info("[AI Mod Localizer] pack publish | skipped: another publish/reload is in progress (re-run scheduled)");
 				return;
 			}
 			boolean handedOff = false;
 			try {
 				// handedOff == true 表示已请求重载并把 IN_FLIGHT 的释放交给 reload future / 看门狗，不能在此处提前释放
 				handedOff = doPublishAndActivate(mc);
+			} catch (Throwable t) {
+				AiModLocalizer.LOGGER.error("[AI Mod Localizer] pack publish/activate failed unexpectedly: {}", describe(t), t);
 			} finally {
 				if (!handedOff) {
-					IN_FLIGHT.set(false);
+					releaseInFlight(mc);
 				}
 			}
 		} catch (Throwable t) {
 			IN_FLIGHT.set(false);
 			AiModLocalizer.LOGGER.error("[AI Mod Localizer] pack publish/activate failed unexpectedly: {}", describe(t), t);
 		}
+	}
+
+	/**
+	 * 释放 single-flight 锁；若期间有被跳过的补发请求（{@link #RERUN}），调度一次新的 {@link #publishAndActivate()}（在渲染线程执行）。
+	 */
+	private static void releaseInFlight(Minecraft mc) {
+		IN_FLIGHT.set(false);
+		if (RERUN.getAndSet(false)) {
+			if (mc != null) {
+				try {
+					mc.execute(ResourcePackPublisher::publishAndActivate);
+				} catch (Throwable t) {
+					AiModLocalizer.LOGGER.error("[AI Mod Localizer] pack re-run scheduling failed: {}", describe(t), t);
+				}
+			} else {
+				RERUN.set(true);
+			}
+		}
+	}
+
+	/** 补全被 loader 省略的「存在但为空」的合法 namespace 目录（输入即权威：空目录也要声明，才能清掉旧包该 ns 的译文）。 */
+	static List<NamespaceTranslations> augmentWithEmptyDeclaredNamespaces(Path translationsDir, List<NamespaceTranslations> loaded) {
+		Map<String, NamespaceTranslations> byNs = new TreeMap<>();
+		Set<String> present = new TreeSet<>();
+		if (loaded != null) {
+			for (NamespaceTranslations nt : loaded) {
+				if (nt != null) {
+					byNs.put(nt.namespace(), nt);
+					present.add(nt.namespace());
+				}
+			}
+		}
+		try (java.nio.file.DirectoryStream<Path> stream = Files.newDirectoryStream(translationsDir)) {
+			for (Path child : stream) {
+				try {
+					if (child.getFileName() == null || !Files.isDirectory(child)) {
+						continue;
+					}
+					String ns = child.getFileName().toString();
+					if (NamespaceTranslations.isValidNamespace(ns) && !present.contains(ns)) {
+						byNs.put(ns, new NamespaceTranslations(ns, Map.of(), Map.of()));
+					}
+				} catch (Exception ignored) {
+					// 单个子项检查失败忽略，不影响其它命名空间
+				}
+			}
+		} catch (Exception ignored) {
+			// 列出目录失败：按 loader 结果处理
+		}
+		return new java.util.ArrayList<>(byNs.values());
+	}
+
+	/** 从加载 issues 里提取涉及的合法 namespace（坏输入保护：这些 ns 保留旧包内容）。 */
+	static Set<String> namespacesFromIssues(List<String> issues) {
+		Set<String> out = new TreeSet<>();
+		if (issues == null) {
+			return out;
+		}
+		for (String issue : issues) {
+			if (issue == null) {
+				continue;
+			}
+			int slash = issue.indexOf('/');
+			if (slash <= 0) {
+				continue;
+			}
+			String candidate = issue.substring(0, slash).trim();
+			if (NamespaceTranslations.isValidNamespace(candidate)) {
+				out.add(candidate);
+			}
+		}
+		return out;
 	}
 
 	/**
@@ -134,8 +218,12 @@ public final class ResourcePackPublisher {
 		for (String issue : loaded.issues()) {
 			AiModLocalizer.LOGGER.warn("[AI Mod Localizer] pack issue | {}", issue);
 		}
-		if (loaded.namespaces().isEmpty()) {
-			// 目录存在但没有可用输入（空目录 / 只有空文件 {} / 根下散落文件无合法 namespace 目录）：no-op，不动旧包与设置
+		// Phase 5「输入即权威」：把存在但为空的合法 namespace 目录也补成空声明（清掉旧包失效机译）；
+		// 坏输入涉及的 namespace 保留旧包内容（keepPrevious），防止一个坏文件清空整 ns。
+		List<NamespaceTranslations> inputs = augmentWithEmptyDeclaredNamespaces(translationsDir, loaded.namespaces());
+		Set<String> keepPrevious = namespacesFromIssues(loaded.issues());
+		if (inputs.isEmpty()) {
+			// 目录存在但没有任何 namespace 目录（根下散落文件/完全空目录）：no-op，不动旧包与设置
 			AiModLocalizer.LOGGER.info("[AI Mod Localizer] pack publish | skipped reason=no-usable-inputs");
 			return false;
 		}
@@ -143,7 +231,8 @@ public final class ResourcePackPublisher {
 		PackFormatProvider.Resolved format = PackFormatProvider.resolveCurrent();
 		Path resourcePacksDir = gameDir.resolve("resourcepacks");
 		ResourcePackGenerator generator = new ResourcePackGenerator();
-		PublishResult result = generator.publish(new PublishRequest(resourcePacksDir, gameDir, format.spec(), PACK_DESCRIPTION, loaded.namespaces()));
+		PublishResult result = generator.publish(new PublishRequest(resourcePacksDir, gameDir, format.spec(), PACK_DESCRIPTION,
+				inputs, keepPrevious));
 
 		for (String issue : result.issues()) {
 			AiModLocalizer.LOGGER.warn("[AI Mod Localizer] pack issue | {}", issue);
@@ -153,12 +242,12 @@ public final class ResourcePackPublisher {
 		if (result.success()) {
 			AiModLocalizer.LOGGER.info(
 					"[AI Mod Localizer] pack publish | inputs={} namespaces={} success=true path={} keys={} human={} generated={} keptPrev={} issues={}",
-					loaded.namespaces().size(), result.namespaceCount(), result.packDir(), result.totalKeys(), result.fromHuman(),
+					inputs.size(), result.namespaceCount(), result.packDir(), result.totalKeys(), result.fromHuman(),
 					result.fromGenerated(), result.keptFromPrevious(), issueCount);
 		} else {
 			AiModLocalizer.LOGGER.error(
 					"[AI Mod Localizer] pack publish | inputs={} namespaces=0 success=false path=- keys=0 human=0 generated=0 keptPrev=0 issues={}",
-					loaded.namespaces().size(), issueCount);
+					inputs.size(), issueCount);
 			return false; // 发布失败：不启用、不重载
 		}
 
@@ -256,7 +345,7 @@ public final class ResourcePackPublisher {
 			if (!timedOut.compareAndSet(false, true)) {
 				return; // 看门狗已先判定超时并记过 error / 释放锁，本次迟到的完成不再重复打日志
 			}
-			IN_FLIGHT.set(false); // 正常完成/异常完成：释放 single-flight 锁
+			releaseInFlight(mc); // 正常完成/异常完成：释放 single-flight 锁（如有被跳过的补发请求会调度重跑）
 			if (error != null) {
 				AiModLocalizer.LOGGER.error("[AI Mod Localizer] pack reload | requested=true success=false error={}", describe(error), error);
 				return;
@@ -274,7 +363,7 @@ public final class ResourcePackPublisher {
 		// whenComplete 的 error 分支也就不会触发；到点检查 requested.isDone()，仍未完成且抢占成功才记 error 并释放锁。
 		CompletableFuture.delayedExecutor(RELOAD_TIMEOUT_SECONDS, TimeUnit.SECONDS).execute(() -> {
 			if (!requested.isDone() && timedOut.compareAndSet(false, true)) {
-				IN_FLIGHT.set(false);
+				releaseInFlight(mc);
 				AiModLocalizer.LOGGER.error("[AI Mod Localizer] pack reload | timeout after {}s (future not completed; the game may have rolled back resource packs)", RELOAD_TIMEOUT_SECONDS);
 			}
 		});

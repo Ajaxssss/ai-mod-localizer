@@ -123,6 +123,52 @@ public final class AiTranslationStore {
 	}
 
 	/**
+	 * 删除键清理（P5/M4）：仅保留 {@code validKeys ∩ 现有键}——不新增键、不覆盖已有值、绝不触碰人工 {@code zh_cn.json}。
+	 *
+	 * <ul>
+	 *   <li>目标 {@code zh_cn.ai.json} 不存在或旧文件损坏：无现有键可清理，不写盘、不建文件（损坏文件按无现有处理，返回空）；</li>
+	 *   <li>无键被移除（现有键全在 validKeys 中）：不写盘，返回空列表；</li>
+	 *   <li>有键被移除：把保留键按原值原子写回（仍为扁平 UTF-8 JSON），返回被移除的键（按原文件顺序）。</li>
+	 * </ul>
+	 *
+	 * @param namespace 资源命名空间
+	 * @param validKeys 当前扫描到的该 namespace 英文键全集（全局并集）
+	 * @return 被移除的键列表（无变化为空）
+	 * @throws IOException 写盘失败
+	 */
+	public java.util.List<String> retainKeys(String namespace, java.util.Set<String> validKeys) throws IOException {
+		Path file = fileFor(namespace);
+		if (!Files.isRegularFile(file)) {
+			return java.util.List.of();
+		}
+		Map<String, String> existing;
+		try {
+			existing = readStrict(file);
+		} catch (IOException | RuntimeException e) {
+			return java.util.List.of(); // 旧文件损坏：无「现有有效键」可谈，交由后续正常写入/备份重建
+		}
+		java.util.Set<String> valid = validKeys == null ? java.util.Set.of() : validKeys;
+		Map<String, String> kept = new LinkedHashMap<>();
+		java.util.List<String> removed = new java.util.ArrayList<>();
+		for (Map.Entry<String, String> e : existing.entrySet()) {
+			if (valid.contains(e.getKey())) {
+				kept.put(e.getKey(), e.getValue());
+			} else {
+				removed.add(e.getKey());
+			}
+		}
+		if (removed.isEmpty()) {
+			return java.util.List.of();
+		}
+		if (kept.isEmpty()) {
+			// 全部失效：写空对象（保留合法 JSON 文件，而非删除目录/文件，避免路径状态歧义）
+			kept = new LinkedHashMap<>();
+		}
+		writeAtomically(file, kept);
+		return removed;
+	}
+
+	/**
 	 * 严格读取已有译文文件（不存在返回空映射；损坏/非对象抛异常，由调用方决定备份重建）。
 	 */
 	public static Map<String, String> readExisting(Path file) throws IOException {

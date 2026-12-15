@@ -44,4 +44,29 @@ public interface CredentialStore {
 	 * 清除凭据。
 	 */
 	void clear(String service, String account);
+
+	// ------------------------------------------------------------------
+	// Phase 5 P7：持久化能力查询（默认不持久化，旧实现无需改动）
+	// ------------------------------------------------------------------
+
+	/**
+	 * 本实现是否把凭据加密持久化到本机（重启后可读回）。
+	 * 默认 {@code false}（如 {@link InMemoryCredentialStore} 仅会话内存）。
+	 */
+	default boolean isPersistent() {
+		return false;
+	}
+
+	/**
+	 * 最近一次读取/落盘失败的说明（人类可读，绝不含明文或密文凭据）；无错误时为空串。
+	 */
+	default String lastError() {
+		return "";
+	}
+
+	/**
+	 * 预热：提前把持久化凭据读入内存（可阻塞，应在后台线程调用）。默认 no-op。
+	 */
+	default void preload() {
+	}
 }
