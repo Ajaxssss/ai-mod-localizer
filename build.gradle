@@ -1,13 +1,44 @@
 plugins {
 	// 26.1+ 使用 net.fabricmc.fabric-loom（非旧的 'fabric-loom' / 'fabric-loom-remap'）
+	// loom_version 必须在 gradle.properties（plugins{} 块早于 build script 读取属性，不能放版本档案）
 	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+// ---------------------------------------------------------------------------
+// MC 版本配置档案（Phase 6b / P2）：gradle/mc/<profile>.properties，默认 26.4
+// 用法：./gradlew build -Pmc=26.3 ；档案由 gradle.properties 的 mc 属性或 -P 指定
+// 26.4 = 1.0.0 唯一正式支持；26.3 / 26.2 / 26.1.2 / 26.1 = 编译级兼容（未实机验证）
+// ---------------------------------------------------------------------------
+def mcProfileName = (findProperty('mc') ?: '26.4').toString().trim()
+def mcProfilesDir = layout.projectDirectory.dir('gradle/mc')
+def mcProfileFile = mcProfilesDir.file("${mcProfileName}.properties")
+if (!mcProfileFile.asFile.exists()) {
+	def available = mcProfilesDir.asFile.listFiles()?.findAll { it.name.endsWith('.properties') }?.collect { it.name - '.properties' }?.sort() ?: []
+	throw new GradleException("未知 MC 版本档案 -Pmc=${mcProfileName}；可选档案: ${available}")
+}
+def mcProps = new Properties()
+mcProps.load(new StringReader(providers.fileContents(mcProfileFile).asText.get()))
+def mcVersion = mcProps.getProperty('minecraft_version').trim()
+def loaderVersion = mcProps.getProperty('loader_version').trim()
+def fabricApiVersion = mcProps.getProperty('fabric_api_version').trim()
+def javaRelease = mcProps.getProperty('java_release', '25').trim().toInteger()
+def modmenuVersion = mcProps.getProperty('modmenu_version', '').trim()
+def mcArtifactSuffix = mcProps.getProperty('artifact_suffix', '').trim()
+def minecraftDepends = mcProps.getProperty('minecraft_depends').trim()
+def javaDepends = mcProps.getProperty('java_depends').trim()
+def loaderDepends = mcProps.getProperty('loader_depends').trim()
+
+// 非默认档案使用独立 build 目录，绝不覆盖 26.4 的 build/libs 产物（P2）
+if (mcProfileName != '26.4') {
+	layout.buildDirectory.set(layout.projectDirectory.dir("build-${mcProfileName}"))
+} else {
+	layout.buildDirectory.set(layout.projectDirectory.dir('build'))
 }
 
 // 26.4 游戏未混淆：没有 mappings 行，也没有 modImplementation / remapJar。
 // Loom 会自动注入 Minecraft 与 Mojang/Fabric 所需的仓库。
 repositories {
-	// 仅开发环境使用：Mod Menu 仓库（提供游戏内模组列表界面，方便在开发客户端里直观确认模组已加载）。
-	// 该依赖只通过 runtimeOnly 引入运行期，不会进入编译类路径，也不会打进 build/libs 产物。
+	// Mod Menu 仓库（仅开发环境 runtimeOnly / compileOnly；不进产物 jar，也不写入 fabric.mod.json 的 depends）。
 	maven {
 		name = "TerraformersMC"
 		url = "https://maven.terraformersmc.com/releases/"
@@ -27,54 +58,89 @@ loom {
 	}
 }
 
+// 版本兼容层：src/versions/<profile>/java 挂到 client 源集（26.4 与低版本各一份 AimlScreen/GuiCompat/...）
+sourceSets.client.java.srcDir("src/versions/${mcProfileName}/java")
+if (modmenuVersion.isEmpty()) {
+	// 未提供 Mod Menu 依赖时排除其入口类（避免编译缺 modmenu API）
+	sourceSets.client.java.exclude('com/aimodlocalizer/client/gui/AimlModMenuEntry.java')
+}
+
 dependencies {
-	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	minecraft "com.mojang:minecraft:${mcVersion}"
+	implementation "net.fabricmc:fabric-loader:${loaderVersion}"
 
-	// Fabric API（编译 + 运行都可用，最终会作为外部依赖声明在 fabric.mod.json 里）
-	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	// Fabric API（编译 + 运行都可用，最终作为外部依赖声明在 fabric.mod.json）
+	implementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
 
-	// 仅开发运行环境：Mod Menu（客户端模组列表界面），与甲方整合包内版本一致。
-	// runtimeOnly 不会进入编译类路径、不会打进 build/libs 产物 jar，也不会写入 fabric.mod.json 的 depends。
-	// 游戏内可通过标题界面的 Mods 按钮 -> 列表中的 AI Mod Localizer 直观确认本模组已加载。
-	runtimeOnly "com.terraformersmc:modmenu:22.0.0-rc.1"
-	// Phase 4：GUI 需要实现 ModMenuApi 提供配置屏入口，故额外加 compileOnly（只编译期可见、不进产物 jar）。
-	compileOnly "com.terraformersmc:modmenu:22.0.0-rc.1"
+	if (!modmenuVersion.isEmpty()) {
+		// 仅开发运行环境 + GUI 编译期可见；不会打进 build/libs 产物 jar，也不写入 depends
+		runtimeOnly "com.terraformersmc:modmenu:${modmenuVersion}"
+		compileOnly "com.terraformersmc:modmenu:${modmenuVersion}"
+	}
 
-	// 单元测试（仅测试类路径，不进入产物 jar）。Gson 由 Minecraft 的库依赖传递提供（2.15.0），无需额外声明。
+	// 单元测试（仅测试类路径，不进入产物 jar）。Gson 由 Minecraft 的库依赖传递提供。
 	testImplementation platform("org.junit:junit-bom:6.1.3")
 	testImplementation "org.junit.jupiter:junit-jupiter"
 	testRuntimeOnly "org.junit.platform:junit-platform-launcher"
 }
 
-// 打包资源时把 fabric.mod.json 里的 ${version} 展开为 gradle.properties 中的 version
+// 打包资源时把 fabric.mod.json 里的占位符展开为当前档案的值（配置缓存输入已登记，改档案会失效重跑）
+def expandProps = [
+		version             : project.version.toString(),
+		minecraft_depends   : minecraftDepends,
+		java_depends        : javaDepends,
+		fabricloader_depends: loaderDepends,
+]
 processResources {
-	def version = project.version
-	inputs.property "version", version
-
-	filesMatching("fabric.mod.json") {
-		expand "version": version
+	inputs.properties(expandProps)
+	inputs.property('mcProfile', mcProfileName)
+	filesMatching('fabric.mod.json') {
+		expand(expandProps)
 	}
 }
 
-// 26.4 要求 Java 25
+// Java 编译目标由档案的 java_release 决定（26.x 均为 25）
 tasks.withType(JavaCompile).configureEach {
-	it.options.release = 25
+	it.options.release = javaRelease
 }
 
 java {
-	sourceCompatibility = JavaVersion.VERSION_25
-	targetCompatibility = JavaVersion.VERSION_25
+	sourceCompatibility = JavaVersion.toVersion(javaRelease)
+	targetCompatibility = JavaVersion.toVersion(javaRelease)
 }
 
-// build/libs/ 只产出一个可安装 jar（不生成 -sources.jar：源码包内也含 fabric.mod.json，
-// 若被误拷进 mods/ 会与本体形成重复 Mod 导致加载被拦截；只保留一个产物最稳妥）
+// build/libs 只产出一个可安装 jar：ai-mod-localizer-<version><artifact_suffix>.jar
+// （不生成 -sources.jar：源码包内也含 fabric.mod.json，误拷进 mods/ 会与本体形成重复 Mod）
 jar {
-	// src/client/resources/.gitkeep 只用于让客户端资源目录存在（消除开发运行期 class path 警告），不打进产物
+	archiveFileName = "ai-mod-localizer-${project.version}${mcArtifactSuffix}.jar"
+	// src/client/resources/.gitkeep 只用于让客户端资源目录存在，不打进产物
 	exclude '.gitkeep'
+}
+
+// 打印当前版本档案摘要（./gradlew mcProfile / -Pmc=26.3 mcProfile）
+def mcProfileSummary = """\
+MC profile      : ${mcProfileName}
+minecraft       : ${mcVersion}
+fabric loader   : ${loaderVersion}
+fabric api      : ${fabricApiVersion}
+java release    : ${javaRelease}
+modmenu         : ${modmenuVersion ?: '(none)'}
+depends         : minecraft ${minecraftDepends}, fabricloader ${loaderDepends}, java ${javaDepends}, fabric-api *
+artifact        : ai-mod-localizer-${project.version}${mcArtifactSuffix}.jar
+build dir       : ${layout.buildDirectory.get().asFile}
+version layer   : src/versions/${mcProfileName}/java""".stripIndent()
+tasks.register('mcProfile') {
+	group = 'help'
+	description = 'Print the selected Minecraft version profile (property mc, default 26.4)'
+	doLast {
+		println mcProfileSummary
+	}
 }
 
 // 单元测试运行在 JUnit Platform 上（JUnit Jupiter 6.x；测试源码位于 src/test/java）
 tasks.named('test') {
 	useJUnitPlatform()
+	if (mcProfileName != '26.4') {
+		// 低版本档案只做编译级兼容验证；单元测试为纯 Java，不依赖 MC 版本，统一在默认 26.4 档案跑全量
+	}
 }

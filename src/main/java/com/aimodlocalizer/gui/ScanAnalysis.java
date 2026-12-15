@@ -167,6 +167,28 @@ public final class ScanAnalysis {
 		return sum;
 	}
 
+	/**
+	 * N6：返回一份把指定 Mod 的 diff 标记为「无更新（UP_TO_DATE）且 plannedNormal=0」的副本。
+	 * 用于首启播种 markDone / 静默清理归档后，让当次 UI 列表不再显示「新 Mod」/「有更新」（无需重扫或重算哈希）。
+	 */
+	public ScanAnalysis withModsDone(java.util.Collection<String> modIds) {
+		if (modIds == null || modIds.isEmpty()) {
+			return this;
+		}
+		Map<String, ModAnalysis> copy = new LinkedHashMap<>(byMod);
+		for (String id : modIds) {
+			ModAnalysis ma = copy.get(id);
+			if (ma == null || ma.diff() == null || ma.diff().state() == ModDiffs.State.UP_TO_DATE) {
+				continue;
+			}
+			ModDiff d = ma.diff();
+			ModDiff upToDate = new ModDiff(d.modId(), d.modName(), ModDiffs.State.UP_TO_DATE,
+					List.of(), List.of(), List.of(), List.of(), List.of(), false, d.toVersion(), d.toVersion());
+			copy.put(id, new ModAnalysis(upToDate, ma.effective(), 0, ma.plannedForce()));
+		}
+		return new ScanAnalysis(scan, loaded, globalEnKeys, copy);
+	}
+
 	/** 调试/测试：所有 Mod 的 planned 汇总快照。 */
 	public Map<String, Integer> plannedSummary(boolean force) {
 		Map<String, Integer> out = new LinkedHashMap<>();

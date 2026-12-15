@@ -1,0 +1,14 @@
+package com.aimodlocalizer.client.version;
+
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.ContainerObjectSelectionList;
+
+/**
+ * 跨版本 ContainerObjectSelectionList.Entry 适配（26.4/26.3/26.2 形态：extractContent(GuiGraphicsExtractor, boolean hovered)）。
+ */
+public abstract class VersionSelectionEntry<T extends VersionSelectionEntry<T>> extends ContainerObjectSelectionList.Entry<T> {
+	protected abstract void renderEntry(GuiGraphicsExtractor g, int mouseX, int mouseY, boolean hovered, float partialTick);
+	@Override public void extractContent(GuiGraphicsExtractor g, boolean hovered) {
+		renderEntry(g, 0, 0, hovered, 0.0f);
+	}
+}

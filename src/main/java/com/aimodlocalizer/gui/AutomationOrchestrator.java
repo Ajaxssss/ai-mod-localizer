@@ -92,7 +92,11 @@ public final class AutomationOrchestrator {
 			String noticeMessage,
 			int removedFromAi,
 			List<String> staleHumanKeys,
-			List<String> outdatedHumanKeys) {
+			List<String> outdatedHumanKeys,
+			/** N6：本次评估中直接播种 markDone（已全译 NEW）的 Mod id，供客户端刷新缓存 diff 为「无更新」。 */
+			List<String> seededModIds,
+			/** N6：本次评估中静默清理并 markDone 的 UPDATED Mod id。 */
+			List<String> cleanedModIds) {
 
 		public Decision {
 			newMods = copy(newMods);
@@ -106,6 +110,8 @@ public final class AutomationOrchestrator {
 			noticeMessage = noticeMessage == null ? "" : noticeMessage;
 			staleHumanKeys = staleHumanKeys == null ? List.of() : List.copyOf(staleHumanKeys);
 			outdatedHumanKeys = outdatedHumanKeys == null ? List.of() : List.copyOf(outdatedHumanKeys);
+			seededModIds = seededModIds == null ? List.of() : List.copyOf(seededModIds);
+			cleanedModIds = cleanedModIds == null ? List.of() : List.copyOf(cleanedModIds);
 		}
 
 		private static List<ModDiff> copy(List<ModDiff> src) {
@@ -197,6 +203,8 @@ public final class AutomationOrchestrator {
 		int seeded = 0;
 		int removedFromAi = 0;
 		boolean cleanedAny = false;
+		List<String> seededIds = new ArrayList<>();
+		List<String> cleanedIds = new ArrayList<>();
 		// Y5：翻译队列正在写 zh_cn.ai.json 时，本轮不执行删键清理/静默归档（延后到队列结束后的重评估）
 		boolean deferCleanup = queueActive;
 
@@ -258,6 +266,7 @@ public final class AutomationOrchestrator {
 								stateStore.markDone(mod.id(), mod.version(), ModStateStore.snapshotsOf(mod), now);
 							}
 							seeded++;
+							seededIds.add(mod.id()); // N6：客户端据此把缓存 diff 刷为「无更新」
 						} else if (deferCleanup) {
 							// Y5：仅删除/无需 AI 的更新在队列运行期间延后清理与归档
 							notices.add(mod.name() + " 的失效机译清理/归档已延后到翻译任务结束后处理");
@@ -271,6 +280,7 @@ public final class AutomationOrchestrator {
 								stateStore.markDone(mod.id(), mod.version(), ModStateStore.snapshotsOf(mod), now);
 							}
 							silentCleaned.add(diff);
+							cleanedIds.add(mod.id());
 							if (deletionOnly) {
 								notices.add(mod.name() + " 仅有删除的英文键：已清理 " + diff.removed().size() + " 条失效机译（人工译文保留）");
 							}
@@ -308,7 +318,8 @@ public final class AutomationOrchestrator {
 		if (duplicate) {
 			return new Decision(decisionId, m, newMods, updatedMods, versionOnly, silentCleaned, seeded,
 					candidates, List.of(), List.of(), false, false, false, notices, "",
-					removedFromAi, new ArrayList<>(staleHumanAll), new ArrayList<>(outdatedHumanAll));
+					removedFromAi, new ArrayList<>(staleHumanAll), new ArrayList<>(outdatedHumanAll),
+					seededIds, cleanedIds);
 		}
 
 		boolean prompt = false;
@@ -355,7 +366,8 @@ public final class AutomationOrchestrator {
 		}
 		return new Decision(decisionId, m, newMods, updatedMods, versionOnly, silentCleaned, seeded,
 				candidates, promptMods, autoMods, prompt, auto, notifyOnly, notices, noticeMessage,
-				removedFromAi, new ArrayList<>(staleHumanAll), new ArrayList<>(outdatedHumanAll));
+				removedFromAi, new ArrayList<>(staleHumanAll), new ArrayList<>(outdatedHumanAll),
+				seededIds, cleanedIds);
 	}
 
 	/** R1：客户端真正把挂起的询问屏展示给用户后调用，登记去重（之后同一决策不会重复弹）。 */

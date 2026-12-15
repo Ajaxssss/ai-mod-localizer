@@ -2,6 +2,7 @@
 
 .gradle/
 build/
+build-*/
 out/
 classes/
 
@@ -26,7 +27,7 @@ bin/
 
 # macos
 
-*.DS_Store
+.DS_Store
 
 # fabric（runClient / runServer 的开发运行目录）
 
@@ -40,4 +41,14 @@ replay_*.log
 *.jfr
 
 # 运行期日志（若从项目根直接启动产生的 logs/）
+
 /logs/
+
+# Phase 6b：凭据/临时/本地环境文件（绝不入库）
+
+*.dat
+*.bak
+*.tmp
+.env
+credentials*
+local.properties

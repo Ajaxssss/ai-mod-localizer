@@ -1,5 +1,9 @@
 package com.aimodlocalizer.client.gui;
 
+import com.aimodlocalizer.client.version.GuiAccess;
+
+import com.aimodlocalizer.client.version.GuiCompat;
+import com.aimodlocalizer.client.version.VersionSelectionEntry;
 import com.aimodlocalizer.gui.AutomationOrchestrator;
 import com.aimodlocalizer.scanner.model.ModInfo;
 import com.aimodlocalizer.scanner.model.ScanResult;
@@ -10,6 +14,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ContainerObjectSelectionList;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
+import com.aimodlocalizer.client.version.AimlScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -26,7 +31,7 @@ import java.util.TreeSet;
  * <p>每行提供「取消忽略」（{@code ignoreStore.unignore} 并清掉内存跳过）与「重新检查」
  * （只对单个 Mod 重跑扫描 + 自动化评估，<b>不解除忽略</b>——P4）。</p>
  */
-public class IgnoredModsScreen extends Screen {
+public class IgnoredModsScreen extends AimlScreen {
 
 	private final ModManagementScreen parent;
 	private IgnoreList list;
@@ -42,7 +47,7 @@ public class IgnoredModsScreen extends Screen {
 				.bounds(width - 60, 8, 52, 20).build());
 		addRenderableWidget(Button.builder(Component.literal("全部重新检查"), b -> AimlGuiClient.rescanAndRunAutomation(
 						"正在重新检查…", () -> {
-							if (minecraft.gui.screen() == this) {
+							if (GuiAccess.screen(minecraft) == this) {
 								rebuildList();
 								AimlGuiClient.guiState().setMessage("全部重新检查完成（不解除忽略状态）");
 							}
@@ -94,8 +99,7 @@ public class IgnoredModsScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor g) {
-		super.extractRenderState(g);
+	protected void renderContent(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
 		g.centeredText(font, title, width / 2, 12, 0xFFFFFFFF);
 		String msg = AimlGuiClient.guiState().message();
 		if (!msg.isEmpty()) {
@@ -129,7 +133,7 @@ public class IgnoredModsScreen extends Screen {
 		}
 	}
 
-	private final class RowEntry extends ContainerObjectSelectionList.Entry<RowEntry> {
+	private final class RowEntry extends VersionSelectionEntry<RowEntry> {
 		private final Row row;
 		private final Button unignoreButton;
 		private final Button recheckButton;
@@ -155,7 +159,7 @@ public class IgnoredModsScreen extends Screen {
 		}
 
 		@Override
-		public void extractContent(GuiGraphicsExtractor g, boolean hovered) {
+		protected void renderEntry(GuiGraphicsExtractor g, int mouseX, int mouseY, boolean hovered, float partialTick) {
 			Font font = getFont();
 			int x = getContentX();
 			int y = getContentY();
@@ -170,8 +174,8 @@ public class IgnoredModsScreen extends Screen {
 					unignoreButton.setY(y + 2);
 					recheckButton.setX(right - 56);
 					recheckButton.setY(y + 2);
-					unignoreButton.extractRenderState(g);
-					recheckButton.extractRenderState(g);
+					GuiCompat.renderWidget(unignoreButton, g, mouseX, mouseY, partialTick);
+					GuiCompat.renderWidget(recheckButton, g, mouseX, mouseY, partialTick);
 				}
 			}
 		}
@@ -196,7 +200,7 @@ public class IgnoredModsScreen extends Screen {
 				final String checkedId = row.modId();
 				AimlGuiClient.rescanAndRunAutomation("正在重新检查 " + checkedId + "…", () -> {
 					Minecraft mc = Minecraft.getInstance();
-					if (mc.gui.screen() == IgnoredModsScreen.this) {
+					if (GuiAccess.screen(mc) == IgnoredModsScreen.this) {
 						rebuildList();
 						AimlGuiClient.guiState().setMessage("重新检查完成 " + checkedId + "（不解除忽略状态）");
 					}

@@ -3,6 +3,7 @@ package com.aimodlocalizer.client.gui;
 import com.aimodlocalizer.scanner.model.ModInfo;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import com.aimodlocalizer.client.version.AimlScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -10,7 +11,7 @@ import net.minecraft.network.chat.Component;
  * M6：忽略动作三选一屏（行内「忽略」按钮打开）：
  * 暂时跳过（P1：仅本次运行内存，下次启动再问）/ 永久忽略（落盘，重启仍生效）/ 取消（返回不改）。
  */
-public class IgnoreChoiceScreen extends Screen {
+public class IgnoreChoiceScreen extends AimlScreen {
 
 	private final ModManagementScreen parent;
 	private final ModInfo mod;
@@ -37,8 +38,7 @@ public class IgnoreChoiceScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor g) {
-		super.extractRenderState(g);
+	protected void renderContent(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
 		int cy = height / 2;
 		g.centeredText(font, title, width / 2, cy - 44, 0xFFFFFFFF);
 		String line1 = "Mod：" + mod.name() + " (" + mod.id() + ")";

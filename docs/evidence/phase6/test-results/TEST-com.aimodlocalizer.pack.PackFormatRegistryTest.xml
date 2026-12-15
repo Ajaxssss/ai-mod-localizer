@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aimodlocalizer.pack.PackFormatRegistryTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-15T17:54:13.283Z" hostname="QROYS" time="0.004">
+  <properties/>
+  <testcase name="patchVersionsOf26xFallBackToMajorMinor()" classname="com.aimodlocalizer.pack.PackFormatRegistryTest" time="0.001"/>
+  <testcase name="trimsWhitespaceAroundVersion()" classname="com.aimodlocalizer.pack.PackFormatRegistryTest" time="0.0"/>
+  <testcase name="legacyVersions()" classname="com.aimodlocalizer.pack.PackFormatRegistryTest" time="0.001"/>
+  <testcase name="unknownOrBlankVersionsReturnEmpty()" classname="com.aimodlocalizer.pack.PackFormatRegistryTest" time="0.0"/>
+  <testcase name="modernVersions()" classname="com.aimodlocalizer.pack.PackFormatRegistryTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

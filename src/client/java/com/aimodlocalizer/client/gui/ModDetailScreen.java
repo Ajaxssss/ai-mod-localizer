@@ -1,5 +1,8 @@
 package com.aimodlocalizer.client.gui;
 
+import com.aimodlocalizer.client.version.GuiAccess;
+
+import com.aimodlocalizer.client.version.VersionObjectEntry;
 import com.aimodlocalizer.gui.EffectiveTranslations;
 import com.aimodlocalizer.gui.EffectiveTranslations.ModEffective;
 import com.aimodlocalizer.gui.EffectiveTranslations.NsEffective;
@@ -12,6 +15,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ObjectSelectionList;
+import com.aimodlocalizer.client.version.AimlScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -25,7 +29,7 @@ import java.util.Locale;
  *
  * <p>操作按钮：「重新检查」（P4：只重跑扫描+评估，<b>不解除忽略</b>）、「忽略 / 取消忽略」、返回。</p>
  */
-public class ModDetailScreen extends Screen {
+public class ModDetailScreen extends AimlScreen {
 
 	private final Screen parent;
 	private final ModInfo mod;
@@ -69,8 +73,7 @@ public class ModDetailScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor g) {
-		super.extractRenderState(g);
+	protected void renderContent(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
 		g.text(font, title, 12, 11, 0xFFFFFFFF); // 左对齐：避免与右侧「重新检查/忽略/返回」按钮在小窗口重叠
 		String msg = AimlGuiClient.guiState().message();
 		if (!msg.isEmpty()) {
@@ -93,8 +96,8 @@ public class ModDetailScreen extends Screen {
 		// P4/Y6：先显示「正在重新检查…」，后台重扫+评估完成后回调用最新缓存重建本详情页并显示完成提示（不解除忽略）
 		AimlGuiClient.rescanAndRunAutomation("正在重新检查 " + mod.name() + "…", () -> {
 			Minecraft mc = Minecraft.getInstance();
-			if (mc.gui.screen() == this) {
-				mc.gui.setScreen(new ModDetailScreen(parent, mod));
+			if (GuiAccess.screen(mc) == this) {
+				GuiAccess.setScreen(mc, new ModDetailScreen(parent, mod));
 				AimlGuiClient.guiState().setMessage("重新检查完成 " + mod.name() + "（不解除忽略状态）");
 			}
 		});
@@ -112,7 +115,7 @@ public class ModDetailScreen extends Screen {
 		Minecraft mc = Minecraft.getInstance();
 		ModDetailScreen fresh = new ModDetailScreen(parent, mod, AimlGuiClient.modDiffOf(mod),
 				AimlGuiClient.effectiveOf(mod));
-		mc.gui.setScreen(fresh);
+		GuiAccess.setScreen(mc, fresh);
 		AimlGuiClient.guiState().setMessage(ignored ? "已取消忽略 " + mod.name() : "已永久忽略 " + mod.name());
 	}
 
@@ -205,7 +208,7 @@ public class ModDetailScreen extends Screen {
 		return "  如: " + String.join(", ", part) + (keys.size() > max ? " …" : "");
 	}
 
-	private static class DetailEntry extends ObjectSelectionList.Entry<DetailEntry> {
+	private static class DetailEntry extends VersionObjectEntry<DetailEntry> {
 		private final String text;
 		private final int color;
 
@@ -220,7 +223,7 @@ public class ModDetailScreen extends Screen {
 		}
 
 		@Override
-		public void extractContent(GuiGraphicsExtractor g, boolean hovered) {
+		protected void renderEntry(GuiGraphicsExtractor g, int mouseX, int mouseY, boolean hovered, float partialTick) {
 			net.minecraft.client.gui.Font font = Minecraft.getInstance().font;
 			// J1：详情行超长时按可用宽度以「…」截断，避免超出窗口右侧
 			String shown = ModListEntry.trimWithEllipsis(font, text, Math.max(40, getContentRight() - getContentX() - 4));

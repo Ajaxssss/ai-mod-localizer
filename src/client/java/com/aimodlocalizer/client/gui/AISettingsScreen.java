@@ -1,5 +1,7 @@
 package com.aimodlocalizer.client.gui;
 
+import com.aimodlocalizer.client.version.GuiAccess;
+
 import com.aimodlocalizer.ai.AIConfig;
 import com.aimodlocalizer.ai.AIProviderType;
 import com.aimodlocalizer.ai.OpenAICompatibleProvider;
@@ -16,6 +18,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
+import com.aimodlocalizer.client.version.AimlScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -39,7 +42,7 @@ import java.util.Map;
  *   <li><b>凭据（J2）</b>：API Key 仅存会话内存、不落盘；底栏常驻灰字提示重启后需重新输入。</li>
  * </ul>
  */
-public class AISettingsScreen extends Screen {
+public class AISettingsScreen extends AimlScreen {
 
 	private static final int HEADER_H = 22;
 	private static final int ROW_H = 24;
@@ -215,10 +218,16 @@ public class AISettingsScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor g) {
+	protected boolean renderWidgetsFirst() {
+		return false; // 本屏在 scissor 视口内自行调用 extractWidgets
+	}
+
+	@Override
+	protected void renderContent(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
 		// 1) 表单滚动区：只渲染视口内（scissor），滚出视口的控件不会画到标题/底栏上
 		g.enableScissor(0, viewportTop, width, viewportBottom);
-		super.extractRenderState(g); // 所有 renderable 都在这画（底栏按钮在视口外，会被裁掉，稍后手动补画）
+		// 跨版本：AimlScreen 提供 extractWidgets(...) 渲染 Screen 的全部 renderable（低版本带鼠标/partialTick）
+		extractWidgets(g, mouseX, mouseY, partialTick); // 所有 renderable 都在这画（底栏按钮在视口外，会被裁掉，稍后手动补画）
 		for (int row = 0; row < ROW_COUNT; row++) {
 			int labelY = contentTop + row * ROW_H + 6 - scrollOffset;
 			if (labelY >= viewportTop - 2 && labelY <= viewportBottom - 8) {
@@ -243,7 +252,7 @@ public class AISettingsScreen extends Screen {
 		// 3) 标题 + 固定底栏按钮
 		g.centeredText(font, title, width / 2, 7, 0xFFFFFFFF);
 		for (Button b : footerButtons) {
-			b.extractRenderState(g);
+			com.aimodlocalizer.client.version.GuiCompat.renderWidget(b, g, mouseX, mouseY, partialTick);
 		}
 
 		// 4) 消息行（固定独立一行，不压任何输入框）；无消息时显示凭据内存提示
@@ -341,7 +350,7 @@ public class AISettingsScreen extends Screen {
 				if (testButton != null) {
 					testButton.active = true;
 				}
-				if (mc.gui.screen() != this) {
+				if (GuiAccess.screen(mc) != this) {
 					return; // 用户已离开本界面，不把过期的测试结果写到别的屏
 				}
 				if (ok) {

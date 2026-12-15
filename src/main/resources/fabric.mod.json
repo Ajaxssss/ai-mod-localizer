@@ -7,7 +7,7 @@
 	"authors": [
 		"AI Mod Localizer Team"
 	],
-	"license": "All-Rights-Reserved",
+	"license": "MIT",
 	"icon": "assets/ai_mod_localizer/icon.png",
 	"environment": "client",
 	"entrypoints": {
@@ -23,9 +23,9 @@
 		]
 	},
 	"depends": {
-		"fabricloader": ">=0.20.1",
-		"minecraft": "~26.4",
-		"java": ">=25",
+		"fabricloader": "${fabricloader_depends}",
+		"minecraft": "${minecraft_depends}",
+		"java": "${java_depends}",
 		"fabric-api": "*"
 	}
 }

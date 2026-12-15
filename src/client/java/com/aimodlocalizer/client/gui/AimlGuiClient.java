@@ -1,5 +1,7 @@
 package com.aimodlocalizer.client.gui;
 
+import com.aimodlocalizer.client.version.GuiAccess;
+
 import com.aimodlocalizer.AiModLocalizer;
 import com.aimodlocalizer.ai.AIConfig;
 import com.aimodlocalizer.ai.AIProviderType;
@@ -37,7 +39,6 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 
@@ -199,6 +200,12 @@ public class AimlGuiClient implements ClientModInitializer {
 	private static void applyScanOutcome(Minecraft mc, ScanResult scan, ScanAnalysis analysis,
 			AutomationOrchestrator.Decision d) {
 		scanResult = scan;
+		// N6：首启播种 markDone / 静默清理归档后，把缓存 diff 同步刷为「无更新」，当次列表不再显示「新 Mod」
+		if (!d.seededModIds().isEmpty() || !d.cleanedModIds().isEmpty()) {
+			List<String> doneIds = new ArrayList<>(d.seededModIds());
+			doneIds.addAll(d.cleanedModIds());
+			analysis = analysis.withModsDone(doneIds);
+		}
 		lastAnalysis = analysis;
 		GUI_STATE.setScanning(false);
 		if (GUI_STATE.message().equals(rescanBusyMessage)) {
@@ -225,7 +232,7 @@ public class AimlGuiClient implements ClientModInitializer {
 		} else if (d.prompt() && !d.promptMods().isEmpty()) {
 			orchestrator().markPromptDelivered(d.id());
 			GUI_STATE.clearNotice();
-			mc.gui.setScreen(new NewModPromptScreen(mc.gui.screen(), d.promptMods()));
+			GuiAccess.setScreen(mc, new NewModPromptScreen(GuiAccess.screen(mc), d.promptMods()));
 			AiModLocalizer.LOGGER.info("[AI Mod Localizer] automation | prompt shown for {} mod(s)", d.promptMods().size());
 		} else if (d.notifyOnly() && d.mode() == AutomationMode.ASK && !d.candidates().isEmpty()) {
 			// R1：先挂起，由 tick 在标题/空屏/Mod 管理页且无加载覆盖层/无队列时补弹；当前先显示通知横幅
@@ -243,7 +250,7 @@ public class AimlGuiClient implements ClientModInitializer {
 			GUI_STATE.clearNotice();
 		}
 
-		if (mc.gui.screen() instanceof ModManagementScreen s) {
+		if (GuiAccess.screen(mc) instanceof ModManagementScreen s) {
 			s.refreshFromClient();
 		}
 		Runnable cb = afterRescanUiAction;
@@ -263,10 +270,10 @@ public class AimlGuiClient implements ClientModInitializer {
 	 */
 	private static void tryDeliverPendingPrompt(Minecraft mc) {
 		PendingPrompt p = pendingPrompt;
-		if (p == null || mc == null || coordinator().isActive() || mc.gui.overlay() != null) {
+		if (p == null || mc == null || coordinator().isActive() || GuiAccess.overlay(mc) != null) {
 			return;
 		}
-		Screen cur = mc.gui.screen();
+		Screen cur = GuiAccess.screen(mc);
 		boolean deliverable = cur == null || cur instanceof TitleScreen || cur instanceof ModManagementScreen;
 		if (!deliverable) {
 			return;
@@ -275,7 +282,7 @@ public class AimlGuiClient implements ClientModInitializer {
 		orchestrator().markPromptDelivered(p.decisionId());
 		GUI_STATE.clearNotice();
 		GUI_STATE.clearMessage();
-		mc.gui.setScreen(new NewModPromptScreen(cur, p.diffs()));
+		GuiAccess.setScreen(mc, new NewModPromptScreen(cur, p.diffs()));
 		AiModLocalizer.LOGGER.info("[AI Mod Localizer] automation | pending prompt delivered at {} (mods={})",
 				cur == null ? "null-screen" : cur.getClass().getSimpleName(), p.diffs().size());
 	}
@@ -387,7 +394,7 @@ public class AimlGuiClient implements ClientModInitializer {
 		AtomicInteger tick = new AtomicInteger();
 		AtomicInteger waitTicks = new AtomicInteger();
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
-			boolean loading = mc.gui.overlay() != null || mc.gui.screen() == null;
+			boolean loading = GuiAccess.overlay(mc) != null || GuiAccess.screen(mc) == null;
 			if (loading && waitTicks.incrementAndGet() < 600) {
 				return;
 			}
@@ -395,41 +402,41 @@ public class AimlGuiClient implements ClientModInitializer {
 			switch (t) {
 				case 2 -> {
 					// R1 验收：干净状态下启动后，后台扫描完成 → 标题界面应自动补弹询问屏；这里先截一张自动弹屏证据
-					if (mc.gui.screen() instanceof NewModPromptScreen) {
-						Screenshot.grab(mc, false);
+					if (GuiAccess.screen(mc) instanceof NewModPromptScreen) {
+						GuiAccess.grabScreenshot(mc);
 						AiModLocalizer.LOGGER.info("[smoke] screenshot 0: auto NewModPromptScreen at title (R1)");
 					} else {
 						AiModLocalizer.LOGGER.info("[smoke] no auto prompt at title yet (screen={}, pending still waiting?)",
-								mc.gui.screen() == null ? "null" : mc.gui.screen().getClass().getSimpleName());
+								GuiAccess.screen(mc) == null ? "null" : GuiAccess.screen(mc).getClass().getSimpleName());
 					}
 				}
 				case 20 -> {
 					boolean ok = runAimlCommand(mc);
-					if (!ok || !(mc.gui.screen() instanceof ModManagementScreen)) {
+					if (!ok || !(GuiAccess.screen(mc) instanceof ModManagementScreen)) {
 						AiModLocalizer.LOGGER.warn("[smoke] /aiml did not open ModManagementScreen (ok={}, screen={}), falling back to direct open",
-								ok, mc.gui.screen());
-						mc.gui.setScreen(new ModManagementScreen(null));
+								ok, GuiAccess.screen(mc));
+						GuiAccess.setScreen(mc, new ModManagementScreen(null));
 					}
-					AiModLocalizer.LOGGER.info("[smoke] opened ModManagementScreen via /aiml (screen={})", mc.gui.screen());
+					AiModLocalizer.LOGGER.info("[smoke] opened ModManagementScreen via /aiml (screen={})", GuiAccess.screen(mc));
 				}
 				case 32 -> {
-					Screenshot.grab(mc, false);
+					GuiAccess.grabScreenshot(mc);
 					AiModLocalizer.LOGGER.info("[smoke] screenshot 1: ModManagementScreen");
 				}
 				case 40 -> {
-					mc.gui.setScreen(new TranslationTaskScreen(null));
+					GuiAccess.setScreen(mc, new TranslationTaskScreen(null));
 					AiModLocalizer.LOGGER.info("[smoke] opened TranslationTaskScreen");
 				}
 				case 52 -> {
-					Screenshot.grab(mc, false);
+					GuiAccess.grabScreenshot(mc);
 					AiModLocalizer.LOGGER.info("[smoke] screenshot 2: TranslationTaskScreen");
 				}
 				case 60 -> {
-					mc.gui.setScreen(new AISettingsScreen(null));
+					GuiAccess.setScreen(mc, new AISettingsScreen(null));
 					AiModLocalizer.LOGGER.info("[smoke] opened AISettingsScreen");
 				}
 				case 72 -> {
-					Screenshot.grab(mc, false);
+					GuiAccess.grabScreenshot(mc);
 					AiModLocalizer.LOGGER.info("[smoke] screenshot 3: AISettingsScreen");
 				}
 				case 80 -> {
@@ -442,14 +449,14 @@ public class AimlGuiClient implements ClientModInitializer {
 								break;
 							}
 						}
-						mc.gui.setScreen(new ModDetailScreen(null, chosen));
+						GuiAccess.setScreen(mc, new ModDetailScreen(null, chosen));
 						AiModLocalizer.LOGGER.info("[smoke] opened ModDetailScreen for {}", chosen.id());
 					} else {
 						AiModLocalizer.LOGGER.warn("[smoke] no mods available for ModDetailScreen");
 					}
 				}
 				case 92 -> {
-					Screenshot.grab(mc, false);
+					GuiAccess.grabScreenshot(mc);
 					AiModLocalizer.LOGGER.info("[smoke] screenshot 4: ModDetailScreen");
 				}
 				case 100 -> {
@@ -479,19 +486,19 @@ public class AimlGuiClient implements ClientModInitializer {
 							diffList.add(modDiffOf(picked));
 						}
 					}
-					mc.gui.setScreen(new NewModPromptScreen(new ModManagementScreen(null), diffList));
+					GuiAccess.setScreen(mc, new NewModPromptScreen(new ModManagementScreen(null), diffList));
 					AiModLocalizer.LOGGER.info("[smoke] opened NewModPromptScreen");
 				}
 				case 112 -> {
-					Screenshot.grab(mc, false);
+					GuiAccess.grabScreenshot(mc);
 					AiModLocalizer.LOGGER.info("[smoke] screenshot 5: NewModPromptScreen");
 				}
 				case 120 -> {
-					mc.gui.setScreen(new ModManagementScreen(null));
+					GuiAccess.setScreen(mc, new ModManagementScreen(null));
 					AiModLocalizer.LOGGER.info("[smoke] returned to ModManagementScreen (all screens switched OK)");
 				}
 				case 128 -> {
-					Screenshot.grab(mc, false);
+					GuiAccess.grabScreenshot(mc);
 					AiModLocalizer.LOGGER.info("[smoke] screenshot 6: ModManagementScreen (again)");
 				}
 				case 140 -> {
@@ -576,7 +583,7 @@ public class AimlGuiClient implements ClientModInitializer {
 		clientCommands = dispatcher;
 		dispatcher.register(ClientCommands.literal("aiml").executes(c -> {
 			Minecraft mc = c.getSource().getClient();
-			mc.gui.setScreen(new ModManagementScreen(null));
+			GuiAccess.setScreen(mc, new ModManagementScreen(null));
 			// R1：打开 Mod 管理页后若存在挂起询问，下一个 tick 由 tryDeliverPendingPrompt 补弹（此处仅尝试立即补弹）
 			tryDeliverPendingPrompt(mc);
 			return 1;
@@ -762,7 +769,7 @@ public class AimlGuiClient implements ClientModInitializer {
 		GUI_STATE.clearMessage();
 		Minecraft mc = Minecraft.getInstance();
 		if (mc != null) {
-			mc.gui.setScreen(target);
+			GuiAccess.setScreen(mc, target);
 		}
 	}
 

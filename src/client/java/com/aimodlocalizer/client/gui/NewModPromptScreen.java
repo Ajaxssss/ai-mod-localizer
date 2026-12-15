@@ -1,5 +1,7 @@
 package com.aimodlocalizer.client.gui;
 
+import com.aimodlocalizer.client.version.GuiAccess;
+
 import com.aimodlocalizer.gui.ModDiffs;
 import com.aimodlocalizer.gui.ModDiffs.ModDiff;
 import com.aimodlocalizer.gui.ModDiffs.State;
@@ -7,6 +9,7 @@ import com.aimodlocalizer.scanner.model.ModInfo;
 import com.aimodlocalizer.scanner.model.ScanResult;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import com.aimodlocalizer.client.version.AimlScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -24,7 +27,7 @@ import java.util.Set;
  * <p>文案按新/更新切换：「发现未汉化 Mod」/「发现 Mod 有更新：新增 x / 修改 y / 删除 z，是否翻译变化部分？」；
  * 「开始汉化」一次性把整批 Mod 交给 {@link AimlGuiClient#submitTranslations(List, boolean)} 走增量顺序队列。</p>
  */
-public class NewModPromptScreen extends Screen {
+public class NewModPromptScreen extends AimlScreen {
 
 	private final Screen parent;
 	private final List<ModDiff> diffs;
@@ -57,8 +60,7 @@ public class NewModPromptScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor g) {
-		super.extractRenderState(g);
+	protected void renderContent(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
 		int maxW = Math.max(120, width - 32);
 		int y = 24;
 		int cy = height / 2;
@@ -144,7 +146,7 @@ public class NewModPromptScreen extends Screen {
 			AimlGuiClient.switchScreen(new TranslationTaskScreen(parent));
 		} else if (AimlGuiClient.isTranslationActive()) {
 			// 已有任务在跑：保留错误消息并直接进任务页查看
-			minecraft.gui.setScreen(new TranslationTaskScreen(parent));
+			GuiAccess.setScreen(minecraft, new TranslationTaskScreen(parent));
 		}
 		// 其余失败（没有待译条目）：留在本屏显示 guiState 消息
 	}

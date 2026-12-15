@@ -1,5 +1,7 @@
 package com.aimodlocalizer.client.gui;
 
+import com.aimodlocalizer.client.version.GuiAccess;
+
 import com.aimodlocalizer.gui.AutomationOrchestrator;
 import com.aimodlocalizer.gui.EffectiveTranslations;
 import com.aimodlocalizer.gui.GuiState;
@@ -11,6 +13,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ContainerObjectSelectionList;
+import com.aimodlocalizer.client.version.AimlScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -30,7 +33,7 @@ import java.util.Map;
  *   <li>扫描完成后 {@code tick()} 轮询最新扫描结果自动刷新列表（不抢当前屏，编排/弹窗由 {@link AimlGuiClient#runAutomation} 决定）。</li>
  * </ul>
  */
-public class ModManagementScreen extends Screen {
+public class ModManagementScreen extends AimlScreen {
 
 	private final Screen parent;
 	private ModSelectionList list;
@@ -97,8 +100,7 @@ public class ModManagementScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor g) {
-		super.extractRenderState(g);
+	protected void renderContent(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
 		GuiState st = AimlGuiClient.guiState();
 		g.centeredText(font, title, width / 2, 4, 0xFFFFFFFF);
 
@@ -155,7 +157,7 @@ public class ModManagementScreen extends Screen {
 			AimlGuiClient.switchScreen(new TranslationTaskScreen(this));
 		} else {
 			// 保留失败原因消息（无待译条目/已有任务）直接进任务页
-			minecraft.gui.setScreen(new TranslationTaskScreen(this));
+			GuiAccess.setScreen(minecraft, new TranslationTaskScreen(this));
 		}
 	}
 
@@ -166,7 +168,7 @@ public class ModManagementScreen extends Screen {
 		if (started) {
 			AimlGuiClient.switchScreen(new TranslationTaskScreen(this));
 		} else {
-			minecraft.gui.setScreen(new TranslationTaskScreen(this));
+			GuiAccess.setScreen(minecraft, new TranslationTaskScreen(this));
 		}
 	}
 
@@ -175,7 +177,7 @@ public class ModManagementScreen extends Screen {
 		if (AimlGuiClient.ignoreStore().isIgnored(mod.id())) {
 			unignore(mod);
 		} else {
-			minecraft.gui.setScreen(new IgnoreChoiceScreen(this, mod));
+			GuiAccess.setScreen(minecraft, new IgnoreChoiceScreen(this, mod));
 		}
 	}
 

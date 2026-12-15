@@ -90,6 +90,7 @@ class AutomationOrchestratorTest {
 		Decision d = orch.evaluate(TestMods.scan(mod), EMPTY, AutomationMode.ASK, false, false, true, 50L);
 		assertFalse(d.prompt());
 		assertEquals(1, d.seededDone());
+		assertEquals(java.util.List.of("pre"), d.seededModIds(), "N6：客户端据此刷新缓存 diff 为无更新");
 		assertTrue(state.get("pre").isPresent(), "已全译新 Mod 直接播种 markDone");
 		assertEquals("1.0", state.get("pre").orElseThrow().version());
 	}
@@ -121,6 +122,7 @@ class AutomationOrchestratorTest {
 		assertEquals(1, d.removedFromAi());
 		assertEquals(1, publish.get(), "清理后应触发一次资源包发布");
 		assertEquals(1, d.silentCleaned().size());
+		assertEquals(java.util.List.of("m"), d.cleanedModIds());
 		ModStateStore.ModRecord rec = state.get("m").orElseThrow();
 		assertTrue(rec.namespaces().get("m").keyHashes().keySet().contains("k1"));
 		assertFalse(rec.namespaces().get("m").keyHashes().keySet().contains("k2"), "删除键后新基线不再含 k2");

@@ -1,6 +1,8 @@
 package com.aimodlocalizer.client.gui;
 
 import com.aimodlocalizer.gui.ModDiffs;
+import com.aimodlocalizer.client.version.GuiCompat;
+import com.aimodlocalizer.client.version.VersionSelectionEntry;
 import com.aimodlocalizer.gui.ModFilters;
 import com.aimodlocalizer.scanner.model.ModInfo;
 import net.minecraft.client.gui.Font;
@@ -19,7 +21,7 @@ import java.util.Locale;
  * 待译/未翻完数、真实「更新」结论（新 Mod / 有更新 +a ~m -r / 仅版本更新（语言无变化）/ 上次未翻完 / 无更新 / 已忽略 / 本次跳过），
  * 并内嵌「开始汉化 / 重新翻译 / 忽略(取消忽略) / 详情」四个按钮。
  */
-public final class ModListEntry extends ContainerObjectSelectionList.Entry<ModListEntry> {
+public final class ModListEntry extends VersionSelectionEntry<ModListEntry> {
 
 	private final ModManagementScreen screen;
 	private final ModInfo mod;
@@ -71,7 +73,7 @@ public final class ModListEntry extends ContainerObjectSelectionList.Entry<ModLi
 	}
 
 	@Override
-	public void extractContent(GuiGraphicsExtractor g, boolean hovered) {
+	protected void renderEntry(GuiGraphicsExtractor g, int mouseX, int mouseY, boolean hovered, float partialTick) {
 		int x = getContentX();
 		int y = getContentY();
 		int right = getContentRight();
@@ -105,10 +107,10 @@ public final class ModListEntry extends ContainerObjectSelectionList.Entry<ModLi
 		position(ignoreButton, col1, y + btnH + 2, btnW, btnH);
 		position(detailButton, col2, y + btnH + 2, btnW, btnH);
 
-		startButton.extractRenderState(g);
-		retranslateButton.extractRenderState(g);
-		ignoreButton.extractRenderState(g);
-		detailButton.extractRenderState(g);
+		GuiCompat.renderWidget(startButton, g, mouseX, mouseY, partialTick);
+		GuiCompat.renderWidget(retranslateButton, g, mouseX, mouseY, partialTick);
+		GuiCompat.renderWidget(ignoreButton, g, mouseX, mouseY, partialTick);
+		GuiCompat.renderWidget(detailButton, g, mouseX, mouseY, partialTick);
 	}
 
 	/** 「更新」列文案：真实 diff 结论（四类）+ 忽略/本次跳过/上次未翻完。 */

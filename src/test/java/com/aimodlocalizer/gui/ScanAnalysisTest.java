@@ -112,4 +112,21 @@ class ScanAnalysisTest {
 		ModRecord rec = state.get("m").orElseThrow();
 		assertEquals("1.0", rec.version());
 	}
+
+	@Test
+	void withModsDoneRefreshesSeededModDiffToUpToDateForCurrentUi() {
+		// N6：首启播种 markDone 后，当次缓存 diff 应刷成「无更新」（不重扫），其他 Mod 不受影响
+		ModInfo pre = TestMods.mod("pre", "1.0", TestMods.ns("pre", TestMods.jar("k1", "One", "一")));
+		ModInfo pending = TestMods.mod("newmod", "1.0", TestMods.ns("newmod", TestMods.en("k1", "One")));
+		ScanAnalysis a = ScanAnalysis.computeWith(TestMods.scan(pre, pending), new LoadResult(List.of(), List.of()), null, null);
+		assertEquals(ModDiffs.State.NEW, a.diff(pre).state());
+		assertEquals(ModDiffs.State.NEW, a.diff(pending).state());
+
+		ScanAnalysis b = a.withModsDone(List.of("pre"));
+		assertEquals(ModDiffs.State.UP_TO_DATE, b.diff(pre).state(), "播种后当次列表应显示无更新");
+		assertEquals(0, b.of("pre").plannedNormal());
+		assertTrue(b.withModsDone(List.of()) == b, "无入参返回原实例");
+		assertEquals(ModDiffs.State.NEW, b.diff(pending).state(), "未播种的其他 Mod 不受影响");
+		assertEquals(a.all().size(), b.all().size());
+	}
 }

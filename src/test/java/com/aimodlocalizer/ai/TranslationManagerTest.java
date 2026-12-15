@@ -1,7 +1,11 @@
 package com.aimodlocalizer.ai;
 
 import com.google.gson.JsonObject;
+import com.aimodlocalizer.gui.AiTranslationStore;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -361,6 +365,64 @@ class TranslationManagerTest {
 			assertEquals("译:One", merged.get("k1"));
 			assertEquals("译:Two", merged.get("k2"));
 			assertEquals("译:Three", merged.get("k3"));
+			manager.close();
+		}
+	}
+
+	// ------------------------------------------------------------------
+	// Phase 6b：429 限流恢复（首次 429 → 重试 200 成功，不丢已完成/已写入译文）
+	// ------------------------------------------------------------------
+
+	@Test
+	void recoversFrom429RateLimitRetryAndKeepsCompletedTranslations(@TempDir Path dir) throws Exception {
+		AtomicInteger calls = new AtomicInteger();
+		try (MockOpenAiServer server = new MockOpenAiServer((p, m, b, a) -> {
+			if (calls.incrementAndGet() == 1) {
+				return MockOpenAiServer.Response.error(429, "{\"error\":{\"message\":\"Rate limit reached\"}}");
+			}
+			JsonObject entries = extractEntries(b);
+			JsonObject tr = new JsonObject();
+			for (String k : entries.keySet()) {
+				tr.addProperty(k, "译:" + entries.get(k).getAsString());
+			}
+			return MockOpenAiServer.Response.ok(MockOpenAiServer.chatResponse(MockOpenAiServer.contentOf(tr)));
+		})) {
+			AiTranslationStore store = new AiTranslationStore(dir);
+			store.mergeAndWrite("ns", Map.of("old", "旧译")); // 先有历史机译，验证限流重试不丢已写入内容
+			OpenAICompatibleProvider provider = new OpenAICompatibleProvider(server.url(), "");
+			TranslationManager manager = new TranslationManager(provider, config(server.url(), 30, 2, 1),
+					new TranslationCache(), null, Throttler.disabled());
+			manager.setBatchProgressListener(progress -> {
+				if (!progress.translations().isEmpty()) {
+					Map<String, String> hashes = new LinkedHashMap<>();
+					for (String k : progress.translations().keySet()) {
+						hashes.put(k, TranslationCache.sourceHash("k1".equals(k) ? "One" : "Two"));
+					}
+					try {
+						store.mergeAndWrite(progress.namespace(), progress.translations(), hashes);
+					} catch (Exception e) {
+						throw new RuntimeException(e);
+					}
+				}
+			});
+			LinkedHashMap<String, String> input = new LinkedHashMap<>();
+			input.put("k1", "One");
+			input.put("k2", "Two");
+			TranslationManager.TranslateResult r = manager.translate(
+					new TranslationManager.TranslateRequest("modx", "ns", "zh_cn", input)).get(30, TimeUnit.SECONDS);
+			assertTrue(r.errors().isEmpty(), r.errors().toString());
+			assertEquals(2, r.translatedKeys());
+			assertEquals(0, r.failedKeys());
+			assertFalse(r.cancelled());
+			assertEquals(3, server.requestCount(), "k1 首次 429 + 重试成功 + k2 正常 = 3 次请求");
+			assertEquals(3, calls.get());
+
+			// 429 后重试成功：两键译文都写入且历史旧键保留（不丢已完成/已写入）
+			Map<String, String> ai = AiTranslationStore.readExisting(dir.resolve("ns").resolve(AiTranslationStore.AI_FILE));
+			assertEquals("旧译", ai.get("old"), "已有历史机译不得因限流重试丢失");
+			assertEquals("译:One", ai.get("k1"), "429 后重试成功的第一键应写入");
+			assertEquals("译:Two", ai.get("k2"));
+			assertEquals(3, ai.size());
 			manager.close();
 		}
 	}

@@ -1,3 +1,5 @@
+> **历史文档（历史，Phase 0–2）**：本文记录 Phase 0–2（安装验证 / 语言扫描 / 资源包生成）的验收情况，后续阶段（Phase 3–6）的验收见 `docs/evidence/` 与 `docs/release-acceptance-1.0.0.md`。
+
 # AI Mod Localizer · 验收报告（Phase 0 / Phase 1 / Phase 2）
 
 - 日期：2026-12-15

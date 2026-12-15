@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aimodlocalizer.gui.ModStateStoreTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-15T17:54:12.633Z" hostname="QROYS" time="0.414">
+  <properties/>
+  <testcase name="corruptFileIsBackedUpAndTreatedAsEmpty(Path)" classname="com.aimodlocalizer.gui.ModStateStoreTest" time="0.37"/>
+  <testcase name="wrongSchemaVersionIsResetAndBackedUp(Path)" classname="com.aimodlocalizer.gui.ModStateStoreTest" time="0.012"/>
+  <testcase name="contentHashChangesWhenAnyKeyAddedRemovedOrEnglishChanged()" classname="com.aimodlocalizer.gui.ModStateStoreTest" time="0.001"/>
+  <testcase name="inMemoryNeverTouchesDisk(Path)" classname="com.aimodlocalizer.gui.ModStateStoreTest" time="0.003"/>
+  <testcase name="invalidModEntryIsSkippedWhileValidOnesSurvive(Path)" classname="com.aimodlocalizer.gui.ModStateStoreTest" time="0.006"/>
+  <testcase name="roundTripThroughFile(Path)" classname="com.aimodlocalizer.gui.ModStateStoreTest" time="0.012"/>
+  <testcase name="bumpVersionOnlyUpdatesVersionAndCheckTimeButKeepsFingerprint(Path)" classname="com.aimodlocalizer.gui.ModStateStoreTest" time="0.003"/>
+  <testcase name="staleSnapshotMarkDoneDoesNotOverwriteNewerRecord()" classname="com.aimodlocalizer.gui.ModStateStoreTest" time="0.001"/>
+  <system-out><![CDATA[[01:54:12] [Test worker/WARN]: [AI Mod Localizer] mod_state: corrupt/invalid file, resetting to empty: JsonSyntaxException: com.google.gson.stream.MalformedJsonException: Expected ':' at line 1 column 9 path $.this
+See https://github.com/google/gson/blob/main/Troubleshooting.md#malformed-json
+[01:54:13] [Test worker/WARN]: [AI Mod Localizer] mod_state: corrupt/invalid file, resetting to empty: IOException: schemaVersion 不受支持
+[01:54:13] [Test worker/WARN]: [AI Mod Localizer] mod_state: skip invalid mod entry bad: 记录不是对象
+[01:54:13] [Test worker/WARN]: [AI Mod Localizer] mod_state: ignore stale markDone for mymod (now=100 < existing=500)
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

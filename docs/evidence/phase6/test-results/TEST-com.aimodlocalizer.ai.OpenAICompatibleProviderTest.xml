@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aimodlocalizer.ai.OpenAICompatibleProviderTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-15T17:53:56.992Z" hostname="QROYS" time="3.298">
+  <properties/>
+  <testcase name="missingChoicesBecomesFailure()" classname="com.aimodlocalizer.ai.OpenAICompatibleProviderTest" time="0.252"/>
+  <testcase name="toStringRedactsApiKey()" classname="com.aimodlocalizer.ai.OpenAICompatibleProviderTest" time="0.003"/>
+  <testcase name="buildsCorrectRequestUrlBodyAndAuth()" classname="com.aimodlocalizer.ai.OpenAICompatibleProviderTest" time="0.01"/>
+  <testcase name="httpErrorBecomesFailure()" classname="com.aimodlocalizer.ai.OpenAICompatibleProviderTest" time="0.01"/>
+  <testcase name="slowServerIsClassifiedAsTimeout()" classname="com.aimodlocalizer.ai.OpenAICompatibleProviderTest" time="3.01"/>
+  <testcase name="returnsFutureNotBlockingCall()" classname="com.aimodlocalizer.ai.OpenAICompatibleProviderTest" time="0.002"/>
+  <testcase name="parsesResponseContent()" classname="com.aimodlocalizer.ai.OpenAICompatibleProviderTest" time="0.008"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

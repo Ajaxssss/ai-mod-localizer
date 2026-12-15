@@ -3,6 +3,7 @@ package com.aimodlocalizer.client.gui;
 import com.aimodlocalizer.gui.GuiState;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import com.aimodlocalizer.client.version.AimlScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -13,7 +14,7 @@ import java.util.List;
  * 「暂停 / 继续 / 取消」经 {@link AimlGuiClient#pauseTranslation()}/{@link AimlGuiClient#resumeTranslation()}/
  * {@link AimlGuiClient#cancelTranslation()} 转给 {@code TranslationCoordinator}（既取消当前 manager，也停止后续队列）。
  */
-public class TranslationTaskScreen extends Screen {
+public class TranslationTaskScreen extends AimlScreen {
 
 	private final Screen parent;
 	private Button pauseButton;
@@ -51,8 +52,7 @@ public class TranslationTaskScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor g) {
-		super.extractRenderState(g);
+	protected void renderContent(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
 		g.centeredText(font, title, width / 2, 12, 0xFFFFFFFF);
 
 		GuiState state = AimlGuiClient.guiState();

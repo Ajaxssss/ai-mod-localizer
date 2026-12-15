@@ -230,3 +230,23 @@
 - **Y6**：重新检查忙碌文案→完成回调重建详情/列表并提示完成。
 - **J**：通知空格、死表达式/死参数/死方法清理、无 Key 文案、详情首行省略、证据 README 按最终干净 run 重写。
 - **测试**：209 → 225（224 passed + 1 skipped DeepSeekE2ETest，0 failed）；build 成功；build+test+clean runClient 全绿（EXIT=0，7 张截图）。详见 docs/evidence/phase5/README.md 第 3 节。
+
+## 2026-12-16 - Phase 5 自动化与增量翻译（整体汇总）
+
+- **Phase 5.0 需求翻译（译言者 communication-officer）**：`docs/phase5-requirements.md`——M1–M9 必须做 / N1–N6 最好做 / L1–L6 以后做 + P1–P8 待拍板 + 验收勾选表 + 技术参考。
+- **甲方拍板**：P1 暂不处理=下次启动再问（内存 sessionSkipped）；P2 仅版本号变化=轻提示不重译；P3 人工 zh_cn.json 唯一权威、永不自动改；P4 重新检查不解除忽略；P5 删键清 zh_cn.ai.json、人工失效只提示不删；P6 默认每次询问、三模式同管新 Mod 与变化旧 Mod；**P7 本机持久化凭据（DPAPI）**；P8 中断恢复=接着翻没翻完的、不重复花钱。
+- **Phase 5a 技术调研（万鉴识 mc-dev-advisor，本机实测）**：**JDK 25 FFM 直调 crypt32.dll DPAPI 实测通过**（零第三方依赖；PowerShell 子进程 300ms–1.5s 不建议；`DpapiBlobCipher` FFM 骨架 + ⚠️ 偏移/LocalFree/Throwable 等坑）；`mod_state.json` 只存 DONE 基线（SKIPPED 内存 / IGNORED 走 IgnoreStore）；四类 diff 基线语义；**`ResourcePackGenerator` 必须改「输入即权威」**（现 prev 覆盖 generated + 旧键保留会让删键/重译失效）；每批落盘缺失；single-flight 吞发布；`EffectiveTranslations` 不改 Phase 1 扫描语义。
+- **Phase 5b 实现（程序元 java-mod-engineer，commit 7ee3158）**：`ai/BlobCipher`、`ai/DpapiBlobCipher`、`ai/FileCredentialStore`；`gui/ModStateStore`、`gui/ModDiffs`、`gui/EffectiveTranslations`、`gui/IncrementalPlanner`、`gui/AutomationMode`、`gui/AutomationOrchestrator`；`TranslationManager.BatchProgress` 带译文 → `TranslationCoordinator` 每批落盘；`AiTranslationStore.retainKeys`、`ResourcePackGenerator` 声明权威 + keepPrevious、`ResourcePackPublisher` 补空 ns + RERUN 补发；`AiSettingsStore` 第 9 字段 automationMode；GUI `IgnoreChoiceScreen`/`IgnoredModsScreen` + 更新列真实 diff + 有效覆盖率；`AiModLocalizerClient` 扫描后台 `aiml-scan-worker`。测试 149 → 209（+60）。
+- **Phase 5d 独立审查（品鉴行 quality-evaluator）**：**需返工**（1 🔴 + 5 🟡 + 若干 🔵）：R1 默认 ASK 真实启动从不弹询问屏；Y1 builtin `minecraft` 被当新 Mod（AUTO 会覆盖官方中文）；Y2 共享 namespace 清理误删别家机译；Y3 modified 重试重复请求；Y4 UI 线程算哈希；Y5 并发写盘竞争；Y6 重新检查提示过早。
+- **返工（commit 3ffb200）**：R1 `PendingPrompt` 独立挂起 + ClientTick 在 TitleScreen/空屏/ModManagement 补弹（不占去重，markPromptDelivered）；Y1 `ModFilters` 排除 builtin/受保护 ns；Y2 `globalEnKeys` 全局并集；Y3 `zh_cn.ai.meta.json` sidecar（key→英文 sourceHash）让 modified 已译不重复；Y4 `ScanAnalysis` 后台预计算缓存；Y5 `FILE_LOCKS` + UUID tmp + 队列忙延后清理/旧快照忽略；Y6 busy 文案+完成回调重建；J1-J4 文案/死代码/README 重写。测试 209 → **225**（224 passed + 1 skipped e2e）。
+- **独立核验（总监统乾坤）**：`./gradlew test --rerun-tasks` → **tests=225, passed=224, skipped=1, failures=0, errors=0**；commit `3ffb200` 存在工作区干净；抽查 R1 `PendingPrompt`/Y1 `ModFilters`/Y3 meta/Y5 锁/Y4 ScanAnalysis 均落实；截图人工核验 `2026-12-16_01.02.42.png` 标题界面自动弹出「发现未汉化 Mod」询问屏列 5 个 Mod（不含 minecraft）、`44` Mod 管理更新列「新 Mod」、`46` AI 设置 DPAPI 提示/未设置 Key。
+- **遗留**：干净启动被播种 markDone 的 47 个已全译新 Mod 当次仍显示「新 Mod」（下次重扫恢复「无更新」）；「重新检查」复用全量后台重扫；`/aiml` 真实世界聊天执行未自动冒烟（同 Phase 4）；P7 真实重启读回凭据仍需甲方实测；运行态/忽略名单页/AUTO 执行态截图需甲方实测。
+
+## 2026-12-16 - Phase 6b 实现（1.0.0 发布物 / 版本档案 / 跨版本兼容层 / 测试补充）
+
+- **版本配置档案（P2）**：新增 `gradle/mc/{26.4,26.3,26.2,26.1.2,26.1}.properties`；`gradle.properties` 移除 MC/Loader/API 版本、保留 `loom_version`、`version=1.0.0`；`build.gradle` 读档案（providers.fileContents + 输入登记）、非默认 buildDir 隔离 `build-<profile>`、processResources 展开依赖占位符、jar 带 artifact_suffix、新增 `mcProfile` 任务、modmenu 为空时排除入口、`sourceSets.client` 挂载 `src/versions/<profile>/java`。
+- **跨版本兼容层**：`src/versions/<profile>/java/com/aimodlocalizer/client/version/`（每档案 5 文件：AimlScreen / GuiCompat / GuiAccess / VersionSelectionEntry / VersionObjectEntry）；26.4 = 单参 extractRenderState + mc.gui + Screenshot.grab；26.3/26.2 = 4 参 extractRenderState/extractContent + mc.gui；26.1/26.1.2 = 4 参 + mc.screen/mc.setScreen/mc.getOverlay + 截图跳过；公共 client 代码全部改为 AimlScreen/renderContent、GuiCompat.renderWidget、GuiAccess.*、Version*Entry.renderEntry。
+- **发布物**：LICENSE(MIT 2026 AI Mod Localizer Team)、fabric.mod.json license=MIT + depends 占位符、version=1.0.0、README 重写（玩家向 10 节）、docs/{version-compatibility, version-compatibility-research, known-issues, developing, release-acceptance-1.0.0}.md、CHANGELOG.md、acceptance-report 历史标注、.gitignore 补 build-*/、*.dat、*.bak、*.tmp、.env、credentials*、local.properties。
+- **测试**：225 → 229（228 passed + 1 skipped，0 failed）：429 限流恢复（TranslationManagerTest，首次 429→重试成功且保留历史/已完成译文）、大规模性能（LargeScalePerformanceTest：150 Mod×2 ns×90 键 分析与规划秒级）、N6 首启播种当次显示（ScanAnalysis.withModsDone + Decision.seededModIds/cleanedModIds，冒烟截图列表显示「更新: 无更新」）。
+- **验证**：`./gradlew clean build test` 成功；`runClient`（AIML_GUI_SMOKE=1）EXIT=0 7 张截图（docs/evidence/phase6）；`-Pmc=26.3/26.2/26.1.2/26.1 build` 全部 BUILD SUCCESSFUL（编译级，未实测）；`build/libs/ai-mod-localizer-1.0.0.jar` sha256=4789b72d675e09ec9ee9792e09c35af8895926c5301eb1aeddf0503b259afe56。
+- **遗留**：低版本仅编译级未实机；甲方真实整合包 8 条实测待执行（docs/release-acceptance-1.0.0.md 表格）；见 docs/known-issues.md。

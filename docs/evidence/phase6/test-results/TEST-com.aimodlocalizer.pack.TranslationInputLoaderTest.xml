@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aimodlocalizer.pack.TranslationInputLoaderTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-15T17:54:13.885Z" hostname="QROYS" time="0.124">
+  <properties/>
+  <testcase name="humanOnlyFileIsAllowed(Path)" classname="com.aimodlocalizer.pack.TranslationInputLoaderTest" time="0.012"/>
+  <testcase name="readsHumanAndGeneratedFiles(Path)" classname="com.aimodlocalizer.pack.TranslationInputLoaderTest" time="0.013"/>
+  <testcase name="emptyMissingOrNullDirectoryGivesEmptyResult(Path)" classname="com.aimodlocalizer.pack.TranslationInputLoaderTest" time="0.004"/>
+  <testcase name="nonObjectTopLevelIsRejectedWithIssue(Path)" classname="com.aimodlocalizer.pack.TranslationInputLoaderTest" time="0.013"/>
+  <testcase name="invalidNamespaceDirectoriesAreRejected(Path)" classname="com.aimodlocalizer.pack.TranslationInputLoaderTest" time="0.022"/>
+  <testcase name="blankOrEmptyFilesRecordIssueAndAreIgnored(Path)" classname="com.aimodlocalizer.pack.TranslationInputLoaderTest" time="0.018"/>
+  <testcase name="badJsonRecordsIssueAndOtherNamespacesStillLoad(Path)" classname="com.aimodlocalizer.pack.TranslationInputLoaderTest" time="0.015"/>
+  <testcase name="bomIsToleratedAndNonUtf8RecordsIssue(Path)" classname="com.aimodlocalizer.pack.TranslationInputLoaderTest" time="0.014"/>
+  <testcase name="nonStringValuesRecordIssuesAndAreSkipped(Path)" classname="com.aimodlocalizer.pack.TranslationInputLoaderTest" time="0.009"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
