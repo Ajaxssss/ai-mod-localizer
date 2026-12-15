@@ -6,9 +6,12 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
+import java.util.List;
+
 /**
  * 页面二：翻译任务进度。从 {@link GuiState}（线程安全快照）在 {@code tick()} 里读取刷新；
- * 「暂停 / 继续 / 取消」真实调用 {@code TranslationManager} 的 pause/resume/cancel。
+ * 「暂停 / 继续 / 取消」经 {@link AimlGuiClient#pauseTranslation()}/{@link AimlGuiClient#resumeTranslation()}/
+ * {@link AimlGuiClient#cancelTranslation()} 转给 {@code TranslationCoordinator}（既取消当前 manager，也停止后续队列）。
  */
 public class TranslationTaskScreen extends Screen {
 
@@ -52,16 +55,18 @@ public class TranslationTaskScreen extends Screen {
 		super.extractRenderState(g);
 		g.centeredText(font, title, width / 2, 12, 0xFFFFFFFF);
 
-		GuiState.Snapshot s = AimlGuiClient.guiState().snapshot();
+		GuiState state = AimlGuiClient.guiState();
+		GuiState.Snapshot s = state.snapshot();
 		if (s.status() == GuiState.Status.IDLE) {
 			g.centeredText(font, Component.literal("当前无翻译任务"), width / 2, height / 2 - 10, 0xFFAAAAAA);
 			return;
 		}
 
 		int lineX = 20;
-		int y = 40;
-		g.text(font, "当前翻译 Mod: " + (s.currentModId().isEmpty() ? "-" : s.currentModId()), lineX, y, 0xFFFFFFFF);
-		g.text(font, "当前模型: " + (s.currentModel().isEmpty() ? "-" : s.currentModel()), lineX, y + 12, 0xFFFFFFFF);
+		int y = 36;
+		int textMax = Math.max(60, width - 40);
+		g.text(font, ModListEntry.trimWithEllipsis(font, "当前翻译 Mod: " + (s.currentModId().isEmpty() ? "-" : s.currentModId()), textMax), lineX, y, 0xFFFFFFFF);
+		g.text(font, ModListEntry.trimWithEllipsis(font, "当前模型: " + (s.currentModel().isEmpty() ? "-" : s.currentModel()), textMax), lineX, y + 12, 0xFFFFFFFF);
 		g.text(font, "批次: " + s.currentBatch() + " / " + s.batchCount(), lineX, y + 24, 0xFFFFFFFF);
 		g.text(font, "已完成 " + s.completedEntries() + " / " + s.totalEntries() + "，失败 " + s.failedEntries(), lineX, y + 36, 0xFFFFFFFF);
 
@@ -70,16 +75,46 @@ public class TranslationTaskScreen extends Screen {
 		int barW = width - 40;
 		int barH = 12;
 		g.fill(barX, barY, barX + barW, barY + barH, 0xFF333333);
-		int pct = s.totalEntries() == 0 ? 0 : (int) ((long) s.completedEntries() * 100 / s.totalEntries());
+		int pct = s.totalEntries() == 0 ? 0 : (int) Math.min(100L, (long) s.completedEntries() * 100 / s.totalEntries());
 		int fillW = barW * pct / 100;
 		if (fillW > 0) {
 			g.fill(barX, barY, barX + fillW, barY + barH, 0xFF55AA55);
 		}
-		g.text(font, statusLabel(s.status()), barX, barY + barH + 4, 0xFFFFFFFF);
+		int statusColor = switch (s.status()) {
+			case FAILED -> 0xFFFF5555;
+			case CANCELLED -> 0xFFFFAA55;
+			case DONE -> 0xFF55FF55;
+			case PAUSED -> 0xFFFFFF55;
+			default -> 0xFFFFFFFF;
+		};
+		g.text(font, statusLabel(s.status()), barX, barY + barH + 4, statusColor);
 
-		String msg = AimlGuiClient.guiState().message();
+		int msgY = barY + barH + 18;
+		String msg = state.message();
 		if (!msg.isEmpty()) {
-			g.text(font, msg, barX, barY + barH + 18, 0xFFFFFF55);
+			int color = state.isErrorMessage() ? 0xFFFF5555 : 0xFFFFFF55;
+			g.text(font, ModListEntry.trimWithEllipsis(font, msg, textMax), barX, msgY, color);
+			msgY += 12;
+		}
+
+		// Y9：暂停/取消在批次边界生效的提示（底部按钮上方一行灰字）
+		g.text(font, "提示：暂停在当前批次结束后生效；取消会中止在途请求并停止后续队列", barX, height - 40, 0xFF888888);
+
+		// J1：失败/超时/校验错误明细（最多展示 4 条，每条按可用宽度截断，超出用「…」）
+		List<String> errors = state.lastErrors();
+		int shown = 0;
+		int errY = msgY + (msg.isEmpty() ? 0 : 2);
+		for (String err : errors) {
+			if (shown >= 4) {
+				g.text(font, "... 另有 " + (errors.size() - shown) + " 条错误", barX, errY, 0xFFAAAAAA);
+				break;
+			}
+			if (errY > height - 44) {
+				break; // 不遮挡底部按钮
+			}
+			g.text(font, ModListEntry.trimWithEllipsis(font, "- " + err, textMax), barX, errY, 0xFFCC8888);
+			errY += 11;
+			shown++;
 		}
 	}
 
@@ -90,22 +125,19 @@ public class TranslationTaskScreen extends Screen {
 
 	@Override
 	public void onClose() {
-		minecraft.gui.setScreen(parent);
+		AimlGuiClient.switchScreen(parent);
 	}
 
 	private void pause() {
-		AimlGuiClient.translationManager().pause();
-		AimlGuiClient.guiState().setStatus(GuiState.Status.PAUSED);
+		AimlGuiClient.pauseTranslation();
 	}
 
 	private void resume() {
-		AimlGuiClient.translationManager().resume();
-		AimlGuiClient.guiState().setStatus(GuiState.Status.RUNNING);
+		AimlGuiClient.resumeTranslation();
 	}
 
 	private void cancel() {
-		AimlGuiClient.translationManager().cancel();
-		AimlGuiClient.guiState().setStatus(GuiState.Status.CANCELLED);
+		AimlGuiClient.cancelTranslation();
 	}
 
 	private String statusLabel(GuiState.Status status) {

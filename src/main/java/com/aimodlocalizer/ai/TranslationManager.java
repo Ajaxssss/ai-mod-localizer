@@ -166,9 +166,21 @@ public final class TranslationManager implements AutoCloseable {
 		return paused.get();
 	}
 
-	/** 是否已被取消（cancel 后保持 true，直到下一次 translate 开始）。 */
+	/** 是否已被取消（cancel 后保持 true，直到调用方显式 {@link #reset()} 开始新一轮任务）。 */
 	public boolean isCancelled() {
 		return cancelled.get();
+	}
+
+	/**
+	 * 开始新一轮任务前显式复位取消/暂停标志。
+	 *
+	 * <p><b>注意</b>：{@link #translate} 不再隐式清空取消标志——否则「取消后队列里下一个请求才开始执行」会把取消重置掉继续发请求。
+	 * 取消对已提交（含排队中）的所有请求持续生效，只有调用方显式 reset 才能重新开始。</p>
+	 */
+	public void reset() {
+		cancelled.set(false);
+		paused.set(false);
+		resumeIfPaused();
 	}
 
 	/** 是否有任务正在执行（含暂停挂起期间）。 */
@@ -213,8 +225,7 @@ public final class TranslationManager implements AutoCloseable {
 	// ------------------------------------------------------------------
 
 	private TranslateResult doTranslate(TranslateRequest request, boolean force) {
-		cancelled.set(false);
-		paused.set(false);
+		// 不在此处清空 cancelled：cancel() 必须对队列中尚未开始的请求持续生效（直到调用方 reset() 开新任务）
 		running.set(true);
 		try {
 			return doTranslateInternal(request, force);
@@ -225,6 +236,10 @@ public final class TranslationManager implements AutoCloseable {
 
 	private TranslateResult doTranslateInternal(TranslateRequest request, boolean force) {
 		Map<String, String> input = request.entries();
+		if (cancelled.get()) {
+			// 已取消：排队中的请求直接返回取消结果，不读缓存、不发网络请求
+			return new TranslateResult(Map.of(), input.size(), 0, 0, 0, true, List.of());
+		}
 		String targetLang = request.targetLang() == null || request.targetLang().isBlank()
 				? PromptRules.TARGET_LANG_ZH_CN : request.targetLang();
 		String model = config.model();

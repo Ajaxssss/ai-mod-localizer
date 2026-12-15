@@ -3,6 +3,8 @@ package com.aimodlocalizer.gui;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.aimodlocalizer.ai.AIConfig;
+import com.aimodlocalizer.ai.AIProviderType;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -62,5 +64,66 @@ class AiSettingsStoreTest {
 	void missingFileFallsBackToDefaults(@TempDir Path dir) {
 		AiSettingsStore store = AiSettingsStore.load(dir.resolve("nope.json"));
 		assertEquals(AiSettingsStore.Settings.defaults(), store.get());
+	}
+
+	// ------------------------------------------------------------------
+	// R1：坏配置兜底（旧坏文件 / 非法构造值绝不能穿透到 AIConfig 抛异常）
+	// ------------------------------------------------------------------
+
+	@Test
+	void corruptOutOfRangeFileIsClampedOnLoadAndAIConfigDoesNotThrow(@TempDir Path dir) throws IOException {
+		Path file = dir.resolve("ai_config.json");
+		// 模拟旧版/手改坏掉的配置文件：provider 不支持、空 URL/模型、温度越界、maxTokens/timeout/batchSize/retries 非法
+		Files.writeString(file, "{\"provider\":\"GEMINI\",\"baseUrl\":\"  \",\"model\":\"\",\"temperature\":9.5,"
+				+ "\"maxTokens\":0,\"timeoutSeconds\":-3,\"maxRetries\":-1,\"batchSize\":0}");
+		AiSettingsStore store = AiSettingsStore.load(file);
+		AiSettingsStore.Settings s = store.get();
+		assertEquals("OPENAI", s.provider(), "未实现的 provider 应归一化为唯一受支持的 OPENAI");
+		assertEquals(AiSettingsStore.DEFAULT_BASE_URL, s.baseUrl());
+		assertEquals(AiSettingsStore.DEFAULT_MODEL, s.model());
+		assertEquals(0.3, s.temperature(), 1e-9);
+		assertEquals(4096, s.maxTokens());
+		assertEquals(60, s.timeoutSeconds());
+		assertEquals(0, s.maxRetries());
+		assertEquals(50, s.batchSize());
+		// 关键：用加载出的坏文件配置构造 AIConfig 不得抛 IllegalArgumentException（R1 崩溃点）
+		AIConfig cfg = new AIConfig(AIProviderType.OPENAI, s.baseUrl(), "", s.model(), s.temperature(),
+				s.maxTokens(), s.timeoutSeconds(), s.maxRetries(), s.batchSize());
+		assertEquals("deepseek-chat", cfg.model());
+	}
+
+	@Test
+	void invalidValuesAreClampedBySettingsConstructorAndOnSave(@TempDir Path dir) {
+		AiSettingsStore store = AiSettingsStore.load(dir.resolve("ai_config.json"));
+		AiSettingsStore.Settings bad = new AiSettingsStore.Settings("ANTHROPIC", "", "", Double.NaN, -1, 0, -5, 0);
+		assertEquals("OPENAI", bad.provider());
+		assertEquals(0.3, bad.temperature(), 1e-9);
+		assertEquals(4096, bad.maxTokens());
+		assertEquals(60, bad.timeoutSeconds());
+		assertEquals(0, bad.maxRetries());
+		assertEquals(50, bad.batchSize());
+
+		store.save(bad);
+		AiSettingsStore reopened = AiSettingsStore.load(dir.resolve("ai_config.json"));
+		assertEquals(bad, reopened.get());
+		// 落盘内容也是夹紧后的合法值，而不是原始非法输入
+		assertTrue(store.toJson(bad).contains("\"batchSize\": 50"), store.toJson(bad));
+	}
+
+	@Test
+	void oversizedValuesAreClampedToUpperLimits() {
+		AiSettingsStore.Settings s = new AiSettingsStore.Settings("OPENAI", "https://x.example", "m", 2.0,
+				99_999_999, 99_999, 999, 99_999);
+		assertEquals(AiSettingsStore.MAX_TOKENS_LIMIT, s.maxTokens());
+		assertEquals(AiSettingsStore.MAX_TIMEOUT_SECONDS, s.timeoutSeconds());
+		assertEquals(AiSettingsStore.MAX_RETRIES_LIMIT, s.maxRetries());
+		assertEquals(AiSettingsStore.MAX_BATCH_SIZE, s.batchSize());
+	}
+
+	@Test
+	void brokenJsonFallsBackToDefaults(@TempDir Path dir) throws IOException {
+		Path file = dir.resolve("ai_config.json");
+		Files.writeString(file, "{ broken json !!");
+		assertEquals(AiSettingsStore.Settings.defaults(), AiSettingsStore.load(file).get());
 	}
 }

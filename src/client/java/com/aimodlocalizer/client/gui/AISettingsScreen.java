@@ -5,10 +5,12 @@ import com.aimodlocalizer.ai.AIProviderType;
 import com.aimodlocalizer.ai.OpenAICompatibleProvider;
 import com.aimodlocalizer.ai.TranslateBatchRequest;
 import com.aimodlocalizer.ai.TranslateBatchResult;
+import com.aimodlocalizer.gui.AiSettingsForm;
 import com.aimodlocalizer.gui.AiSettingsStore;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
@@ -16,22 +18,38 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 /**
- * 页面三：AI 设置表单。非敏感字段落盘 {@link AiSettingsStore}，apiKey 存 {@code CredentialStore}
- * （内存会话内，不落盘、不回显）。Provider 目前仅「OpenAI 兼容」可用，其余标注未实现。
+ * 页面三：AI 设置表单。
+ *
+ * <ul>
+ *   <li><b>Provider（Y1）</b>：只列出唯一已实现的「OpenAI 兼容」，不再展示点不动的未实现选项（OpenAI/Anthropic/Gemini），
+ *       保证下拉显示与实际构造 {@link AIProviderType#OPENAI} 一致；</li>
+ *   <li><b>数值校验（R1）</b>：保存/测试连接前统一走 {@link AiSettingsForm#parse} 校验全部输入，非法时用红色错误消息提示，
+ *       <b>不落盘、不构造 AIConfig、不发起连接</b>；{@link AiSettingsStore} 自身也在读写时夹紧坏值，旧坏配置不会让游戏崩溃；</li>
+ *   <li><b>滚动（Y5）</b>：表单区可随鼠标滚轮滚动（带滚动条），在 GUI Scale 3 等小逻辑高度下也不越界；底部操作按钮固定不滚动；
+ *       提示消息固定在底栏上方独立一行，不再压住 Retry Count 输入框；</li>
+ *   <li><b>测试连接（J3）</b>：运行中禁用按钮防重入；空 API Key 直接提示不联网；</li>
+ *   <li><b>凭据（J2）</b>：API Key 仅存会话内存、不落盘；底栏常驻灰字提示重启后需重新输入。</li>
+ * </ul>
  */
 public class AISettingsScreen extends Screen {
 
-	private static final int ROW_H = 22;
-	private static final int TOP = 32;
-	private static final int LABEL_X = 20;
+	private static final int HEADER_H = 22;
+	private static final int ROW_H = 24;
+	private static final int LABEL_X = 16;
 	private static final int INPUT_X = 140;
 	private static final int INPUT_W = 200;
 	private static final int INPUT_H = 20;
+	private static final int ROW_COUNT = 8;
+	private static final int SCROLLBAR_HIT = 12;
+	private static final String[] LABELS = {
+			"Provider", "Base URL", "API Key", "Model ID", "Temperature", "Batch Size", "Timeout(s)", "Retry Count"
+	};
 
 	private final Screen parent;
 	private CycleButton<ProviderChoice> providerButton;
@@ -43,11 +61,24 @@ public class AISettingsScreen extends Screen {
 	private EditBox timeoutBox;
 	private EditBox retryBox;
 
+	private final List<AbstractWidget> scrollWidgets = new ArrayList<>();
+	private final List<Integer> scrollBaseY = new ArrayList<>();
+	private final List<Button> footerButtons = new ArrayList<>();
+	private Button testButton;
+
+	private int scrollOffset = 0;
+	private int maxScroll = 0;
+	private int contentTop = 26;
+	private int viewportTop = HEADER_H;
+	private int viewportBottom = 100;
+	private int footerBtnY = 100;
+	private int msgY = 90;
+
+	private boolean testingConnection = false;
+
+	/** 唯一可选项：OpenAI 兼容协议（其余 provider 后端尚未实现，故不出现在列表中）。 */
 	private enum ProviderChoice {
-		OPENAI_COMPATIBLE("OpenAI 兼容"),
-		OPENAI("OpenAI (未实现)"),
-		ANTHROPIC("Anthropic (未实现)"),
-		GEMINI("Gemini (未实现)");
+		OPENAI_COMPATIBLE("OpenAI 兼容");
 
 		final String label;
 
@@ -65,83 +96,158 @@ public class AISettingsScreen extends Screen {
 	protected void init() {
 		AiSettingsStore.Settings s = AimlGuiClient.settingsStore().get();
 
+		// 固定底栏 + 可滚动视口几何
+		viewportTop = HEADER_H;
+		footerBtnY = height - 24;
+		msgY = footerBtnY - 11;
+		viewportBottom = Math.max(viewportTop + ROW_H, msgY - 2);
+		contentTop = viewportTop + 4;
+		int contentBottom = contentTop + ROW_COUNT * ROW_H - 4;
+		maxScroll = Math.max(0, contentBottom - viewportBottom);
+
+		scrollWidgets.clear();
+		scrollBaseY.clear();
+		footerButtons.clear();
+
 		providerButton = CycleButton.<ProviderChoice>builder(c -> Component.literal(c.label), () -> ProviderChoice.OPENAI_COMPATIBLE)
 				.withValues(List.of(ProviderChoice.values()))
 				.displayOnlyValue()
-				.create(INPUT_X, TOP, INPUT_W, INPUT_H, Component.literal("Provider"), (btn, v) -> {
+				.create(0, 0, INPUT_W, INPUT_H, Component.literal("Provider"), (btn, v) -> {
+					// 仅一个值，无需处理切换
 				});
-		addRenderableWidget(providerButton);
+		addScrollable(providerButton, 0);
 
-		baseUrlBox = new EditBox(font, INPUT_X, TOP + ROW_H, INPUT_W, INPUT_H, Component.literal("Base URL"));
+		baseUrlBox = new EditBox(font, 0, 0, INPUT_W, INPUT_H, Component.literal("Base URL"));
 		baseUrlBox.setMaxLength(512);
 		baseUrlBox.setValue(s.baseUrl());
-		addRenderableWidget(baseUrlBox);
+		addScrollable(baseUrlBox, 1);
 
-		apiKeyBox = new EditBox(font, INPUT_X, TOP + ROW_H * 2, INPUT_W, INPUT_H, Component.literal("API Key"));
+		apiKeyBox = new EditBox(font, 0, 0, INPUT_W, INPUT_H, Component.literal("API Key"));
 		apiKeyBox.setMaxLength(512);
 		apiKeyBox.setValue("");
 		apiKeyBox.setHint(Component.literal(AimlGuiClient.apiKey().isEmpty() ? "未设置" : "已保存，输入覆盖"));
-		addRenderableWidget(apiKeyBox);
+		addScrollable(apiKeyBox, 2);
 
-		modelBox = new EditBox(font, INPUT_X, TOP + ROW_H * 3, INPUT_W, INPUT_H, Component.literal("Model ID"));
+		modelBox = new EditBox(font, 0, 0, INPUT_W, INPUT_H, Component.literal("Model ID"));
 		modelBox.setMaxLength(128);
 		modelBox.setValue(s.model());
-		addRenderableWidget(modelBox);
+		addScrollable(modelBox, 3);
 
-		temperatureSlider = new TemperatureSlider(INPUT_X, TOP + ROW_H * 4, INPUT_W, INPUT_H, s.temperature());
-		addRenderableWidget(temperatureSlider);
+		temperatureSlider = new TemperatureSlider(0, 0, INPUT_W, INPUT_H, s.temperature());
+		addScrollable(temperatureSlider, 4);
 
-		batchBox = new EditBox(font, INPUT_X, TOP + ROW_H * 5, INPUT_W, INPUT_H, Component.literal("Batch Size"));
+		batchBox = new EditBox(font, 0, 0, INPUT_W, INPUT_H, Component.literal("Batch Size"));
 		batchBox.setMaxLength(6);
 		batchBox.setValue(String.valueOf(s.batchSize()));
-		addRenderableWidget(batchBox);
+		addScrollable(batchBox, 5);
 
-		timeoutBox = new EditBox(font, INPUT_X, TOP + ROW_H * 6, INPUT_W, INPUT_H, Component.literal("Timeout(s)"));
+		timeoutBox = new EditBox(font, 0, 0, INPUT_W, INPUT_H, Component.literal("Timeout(s)"));
 		timeoutBox.setMaxLength(6);
 		timeoutBox.setValue(String.valueOf(s.timeoutSeconds()));
-		addRenderableWidget(timeoutBox);
+		addScrollable(timeoutBox, 6);
 
-		retryBox = new EditBox(font, INPUT_X, TOP + ROW_H * 7, INPUT_W, INPUT_H, Component.literal("Retry Count"));
+		retryBox = new EditBox(font, 0, 0, INPUT_W, INPUT_H, Component.literal("Retry Count"));
 		retryBox.setMaxLength(3);
 		retryBox.setValue(String.valueOf(s.maxRetries()));
-		addRenderableWidget(retryBox);
+		addScrollable(retryBox, 7);
 
-		int by = height - 28;
 		int bw = 60;
 		int bh = 20;
 		int gap = 6;
-		addRenderableWidget(Button.builder(Component.literal("测试连接"), b -> testConnection())
-				.bounds(width - (bw * 4 + gap * 3) - 8, by, bw, bh).build());
-		addRenderableWidget(Button.builder(Component.literal("保存设置"), b -> saveSettings())
-				.bounds(width - (bw * 3 + gap * 2) - 8, by, bw, bh).build());
-		addRenderableWidget(Button.builder(Component.literal("删除凭据"), b -> deleteCredential())
-				.bounds(width - (bw * 2 + gap) - 8, by, bw, bh).build());
-		addRenderableWidget(Button.builder(Component.literal("返回"), b -> onClose())
-				.bounds(width - bw - 8, by, bw, bh).build());
+		testButton = Button.builder(Component.literal("测试连接"), b -> testConnection())
+				.bounds(width - (bw * 4 + gap * 3) - 8, footerBtnY, bw, bh).build();
+		testButton.active = !testingConnection;
+		footerButtons.add(testButton);
+		footerButtons.add(Button.builder(Component.literal("保存设置"), b -> saveSettings())
+				.bounds(width - (bw * 3 + gap * 2) - 8, footerBtnY, bw, bh).build());
+		footerButtons.add(Button.builder(Component.literal("删除凭据"), b -> deleteCredential())
+				.bounds(width - (bw * 2 + gap) - 8, footerBtnY, bw, bh).build());
+		footerButtons.add(Button.builder(Component.literal("返回"), b -> onClose())
+				.bounds(width - bw - 8, footerBtnY, bw, bh).build());
+		for (Button b : footerButtons) {
+			addRenderableWidget(b);
+		}
+
+		scrollOffset = Math.max(0, Math.min(maxScroll, scrollOffset));
+		applyScroll();
+	}
+
+	private void addScrollable(AbstractWidget widget, int row) {
+		widget.setX(INPUT_X);
+		addRenderableWidget(widget);
+		scrollWidgets.add(widget);
+		scrollBaseY.add(contentTop + row * ROW_H);
+	}
+
+	private void applyScroll() {
+		for (int i = 0; i < scrollWidgets.size(); i++) {
+			scrollWidgets.get(i).setY(scrollBaseY.get(i) - scrollOffset);
+		}
+	}
+
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+		if (maxScroll > 0 && mouseY >= viewportTop && mouseY <= viewportBottom + 1) {
+			int delta = (int) Math.round(-scrollY * 18.0);
+			if (delta != 0) {
+				int next = Math.max(0, Math.min(maxScroll, scrollOffset + delta));
+				if (next != scrollOffset) {
+					scrollOffset = next;
+					applyScroll();
+					return true;
+				}
+			}
+		}
+		return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
 	}
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g) {
-		super.extractRenderState(g);
-		g.centeredText(font, title, width / 2, 12, 0xFFFFFFFF);
-
-		label(g, "Provider", 0);
-		label(g, "Base URL", 1);
-		label(g, "API Key", 2);
-		label(g, "Model ID", 3);
-		label(g, "Temperature", 4);
-		label(g, "Batch Size", 5);
-		label(g, "Timeout(s)", 6);
-		label(g, "Retry Count", 7);
-
-		String msg = AimlGuiClient.guiState().message();
-		if (!msg.isEmpty()) {
-			g.text(font, msg, LABEL_X, height - 50, 0xFFFFFF55);
+		// 1) 表单滚动区：只渲染视口内（scissor），滚出视口的控件不会画到标题/底栏上
+		g.enableScissor(0, viewportTop, width, viewportBottom);
+		super.extractRenderState(g); // 所有 renderable 都在这画（底栏按钮在视口外，会被裁掉，稍后手动补画）
+		for (int row = 0; row < ROW_COUNT; row++) {
+			int labelY = contentTop + row * ROW_H + 6 - scrollOffset;
+			if (labelY >= viewportTop - 2 && labelY <= viewportBottom - 8) {
+				g.text(font, LABELS[row], LABEL_X, labelY, 0xFFAAAAAA);
+			}
 		}
+		g.disableScissor();
+
+		// 2) 滚动条（内容超出视口时显示轨道与滑块）
+		if (maxScroll > 0) {
+			int trackX = width - 7;
+			int trackTop = viewportTop + 2;
+			int trackBottom = viewportBottom - 2;
+			int trackH = Math.max(1, trackBottom - trackTop);
+			g.fill(trackX, trackTop, trackX + 3, trackBottom, 0x66FFFFFF);
+			int contentH = contentTop + ROW_COUNT * ROW_H - 4 - contentTop;
+			int thumbH = Math.max(12, trackH * viewportH() / Math.max(1, contentH));
+			int thumbY = trackTop + (trackH - thumbH) * scrollOffset / maxScroll;
+			g.fill(trackX, thumbY, trackX + 3, thumbY + thumbH, 0xFFCCCCCC);
+		}
+
+		// 3) 标题 + 固定底栏按钮
+		g.centeredText(font, title, width / 2, 7, 0xFFFFFFFF);
+		for (Button b : footerButtons) {
+			b.extractRenderState(g);
+		}
+
+		// 4) 消息行（固定独立一行，不压任何输入框）；无消息时显示凭据内存提示
+		String msg = AimlGuiClient.guiState().message();
+		int color;
+		if (msg.isEmpty()) {
+			msg = "提示：API Key 仅保存在本次运行内存中，重启游戏后需重新输入";
+			color = 0xFF888888;
+		} else {
+			color = AimlGuiClient.guiState().isErrorMessage() ? 0xFFFF5555 : 0xFFFFFF55;
+		}
+		int msgMaxWidth = Math.max(60, width - 28);
+		g.text(font, ModListEntry.trimWithEllipsis(font, msg, msgMaxWidth), LABEL_X, msgY, color);
 	}
 
-	private void label(GuiGraphicsExtractor g, String text, int row) {
-		g.text(font, text, LABEL_X, TOP + row * ROW_H + 5, 0xFFAAAAAA);
+	private int viewportH() {
+		return Math.max(1, viewportBottom - viewportTop);
 	}
 
 	@Override
@@ -151,31 +257,51 @@ public class AISettingsScreen extends Screen {
 
 	@Override
 	public void onClose() {
-		minecraft.gui.setScreen(parent);
+		AimlGuiClient.switchScreen(parent);
 	}
 
 	// ------------------------------------------------------------------
 	// 动作
 	// ------------------------------------------------------------------
 
-	private void testConnection() {
+	/** 表单校验（保存与测试连接共用）；非法时设置红色错误消息并返回 null。 */
+	private AiSettingsForm.Parsed parseForm(String prefix) {
 		AiSettingsStore.Settings prev = AimlGuiClient.settingsStore().get();
-		String baseUrl = baseUrlBox.getValue().trim();
-		if (baseUrl.isEmpty()) {
-			baseUrl = prev.baseUrl();
+		AiSettingsForm.Parsed p = AiSettingsForm.parse(
+				baseUrlBox.getValue(), modelBox.getValue(), temperatureSlider.temperature(),
+				batchBox.getValue(), timeoutBox.getValue(), retryBox.getValue(),
+				prev.baseUrl(), prev.model());
+		if (!p.ok()) {
+			AimlGuiClient.guiState().setError(prefix + p.errorText());
+			return null;
 		}
-		String model = modelBox.getValue().trim();
-		if (model.isEmpty()) {
-			model = prev.model();
+		return p;
+	}
+
+	private void testConnection() {
+		if (testingConnection) {
+			return; // 防重入
+		}
+		AiSettingsForm.Parsed p = parseForm("无法测试连接：");
+		if (p == null) {
+			return;
 		}
 		String key = apiKeyBox.getValue();
-		if (key.isBlank()) {
+		if (key == null || key.isBlank()) {
 			key = AimlGuiClient.apiKey();
 		}
-		AIConfig cfg = new AIConfig(AIProviderType.OPENAI, baseUrl, key, model, temperatureSlider.temperature(),
-				4096, parseInt(timeoutBox.getValue(), prev.timeoutSeconds()), parseInt(retryBox.getValue(), prev.maxRetries()),
-				parseInt(batchBox.getValue(), prev.batchSize()));
+		if (key == null || key.isBlank()) {
+			AimlGuiClient.guiState().setError("请先输入 API Key（可仅输入不保存用于测试，或先保存设置）");
+			return;
+		}
+		// p.ok() 保证所有字段合法，构造 AIConfig 不会抛异常
+		AIConfig cfg = new AIConfig(AIProviderType.OPENAI, p.baseUrl(), key, p.model(), p.temperature(),
+				4096, p.timeoutSeconds(), p.maxRetries(), p.batchSize());
 		OpenAICompatibleProvider provider = new OpenAICompatibleProvider(cfg.baseUrl(), cfg.apiKey());
+		testingConnection = true;
+		if (testButton != null) {
+			testButton.active = false;
+		}
 		AimlGuiClient.guiState().setMessage("正在测试连接...");
 		AimlGuiClient.runOffThread(() -> {
 			TranslateBatchRequest req = new TranslateBatchRequest(Map.of("probe", "OK"), "zh_cn", cfg.model(),
@@ -186,49 +312,53 @@ public class AISettingsScreen extends Screen {
 			} catch (RuntimeException e) {
 				result = TranslateBatchResult.failure(e.getMessage() == null ? "unknown" : e.getMessage());
 			}
-			final String msg = result.success() ? "连接成功" : "连接失败: " + result.error();
+			boolean ok = result.success();
+			String errorText = ok ? "" : String.valueOf(result.error());
 			Minecraft mc = Minecraft.getInstance();
-			mc.execute(() -> AimlGuiClient.guiState().setMessage(msg));
+			mc.execute(() -> {
+				testingConnection = false;
+				if (testButton != null) {
+					testButton.active = true;
+				}
+				if (mc.gui.screen() != this) {
+					return; // 用户已离开本界面，不把过期的测试结果写到别的屏
+				}
+				if (ok) {
+					AimlGuiClient.guiState().setMessage("连接成功");
+				} else {
+					AimlGuiClient.guiState().setError("连接失败: " + errorText);
+				}
+			});
 		});
 	}
 
 	private void saveSettings() {
+		AiSettingsForm.Parsed p = parseForm("保存失败：");
+		if (p == null) {
+			return; // 非法输入：不落盘、不构造 AIConfig
+		}
 		AiSettingsStore.Settings prev = AimlGuiClient.settingsStore().get();
-		String baseUrl = baseUrlBox.getValue().trim();
-		if (baseUrl.isEmpty()) {
-			baseUrl = prev.baseUrl();
-		}
-		String model = modelBox.getValue().trim();
-		if (model.isEmpty()) {
-			model = prev.model();
-		}
-		AiSettingsStore.Settings s = new AiSettingsStore.Settings("OPENAI", baseUrl, model, temperatureSlider.temperature(),
-				4096, parseInt(timeoutBox.getValue(), prev.timeoutSeconds()), parseInt(retryBox.getValue(), prev.maxRetries()),
-				parseInt(batchBox.getValue(), prev.batchSize()));
+		AiSettingsStore.Settings s = new AiSettingsStore.Settings(AiSettingsStore.PROVIDER_OPENAI,
+				p.baseUrl(), p.model(), p.temperature(), prev.maxTokens(), p.timeoutSeconds(), p.maxRetries(), p.batchSize());
 		AimlGuiClient.settingsStore().save(s);
 
 		String key = apiKeyBox.getValue();
-		if (!key.isBlank()) {
+		if (key != null && !key.isBlank()) {
 			AimlGuiClient.saveApiKey(key);
 			apiKeyBox.setValue("");
 			apiKeyBox.setHint(Component.literal("已保存，输入覆盖"));
 		}
-		AimlGuiClient.guiState().setMessage("设置已保存");
+		boolean active = AimlGuiClient.isTranslationActive();
+		AimlGuiClient.guiState().setMessage(active
+				? "设置已保存（正在进行的任务仍使用旧设置，新设置将在下一次任务生效）"
+				: "设置已保存");
 	}
 
 	private void deleteCredential() {
 		AimlGuiClient.clearApiKey();
 		apiKeyBox.setValue("");
 		apiKeyBox.setHint(Component.literal("未设置"));
-		AimlGuiClient.guiState().setMessage("凭据已删除");
-	}
-
-	private static int parseInt(String s, int def) {
-		try {
-			return Integer.parseInt(s.trim());
-		} catch (RuntimeException e) {
-			return def;
-		}
+		AimlGuiClient.guiState().setMessage("凭据已从内存删除（重启后需重新输入）");
 	}
 
 	private static double clamp01(double v) {

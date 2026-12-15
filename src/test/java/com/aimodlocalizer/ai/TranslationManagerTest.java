@@ -289,4 +289,49 @@ class TranslationManagerTest {
 			manager.close();
 		}
 	}
+
+	// ------------------------------------------------------------------
+	// R3：取消对队列中尚未开始的请求持续生效（doTranslate 不得把 cancelled 清掉）
+	// ------------------------------------------------------------------
+
+	@Test
+	void cancelPersistsForQueuedRequestAndResetAllowsNewRun() throws Exception {
+		CountDownLatch inFlight = new CountDownLatch(1);
+		AtomicInteger calls = new AtomicInteger();
+		try (MockOpenAiServer server = new MockOpenAiServer((p, m, b, a) -> {
+			int n = calls.incrementAndGet();
+			if (n == 1) {
+				inFlight.countDown();
+				Thread.sleep(700); // 第一个请求在途，期间被 cancel
+			}
+			return MockOpenAiServer.Response.ok(MockOpenAiServer.chatResponse(translationsContent()));
+		})) {
+			server.setOnRequest(inFlight);
+			OpenAICompatibleProvider provider = new OpenAICompatibleProvider(server.url(), "");
+			TranslationManager manager = new TranslationManager(provider, config(server.url(), 30, 0, 50),
+					new TranslationCache(), null, Throttler.disabled());
+
+			CompletableFuture<TranslationManager.TranslateResult> first = manager.translate(request());
+			assertTrue(inFlight.await(10, TimeUnit.SECONDS));
+			// 第二个请求已在 single-thread 队列里排队（尚未开始执行）
+			CompletableFuture<TranslationManager.TranslateResult> queued = manager.translate(request());
+			manager.cancel();
+
+			TranslationManager.TranslateResult r1 = first.get(10, TimeUnit.SECONDS);
+			TranslationManager.TranslateResult r2 = queued.get(10, TimeUnit.SECONDS);
+			assertTrue(r1.cancelled(), "在途请求应被取消");
+			assertTrue(r2.cancelled(), "队列中的后续请求必须同样被取消，而不是被 doTranslate 重置 cancelled 后继续跑");
+			assertEquals(0, r2.translatedKeys());
+			assertEquals(1, server.requestCount(), "取消后排队请求不得发起网络请求");
+			assertTrue(manager.isCancelled(), "cancelled 标志应保持到显式 reset");
+
+			// 显式 reset 后可以开始新一轮任务（模拟用户重新点击开始汉化）
+			manager.reset();
+			assertFalse(manager.isCancelled());
+			TranslationManager.TranslateResult r3 = manager.translate(request()).get(20, TimeUnit.SECONDS);
+			assertFalse(r3.cancelled());
+			assertEquals(2, r3.translatedKeys(), "reset 后新任务应正常完成");
+			manager.close();
+		}
+	}
 }

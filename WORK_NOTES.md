@@ -182,3 +182,11 @@
 - **终态验收结果**：注入真实 key 重跑 e2e → `tests=1 failures=0 errors=0`，真实 HTTP 往返 1.038s，5 键全译成功、校验通过、缓存命中。默认 `./gradlew test` 103 passed + 1 skipped（e2e disabled），0 失败 0 错误。
 - **关键决策/结论**：真实 API 端到端（项目程序路径兼容 DeepSeek OpenAI 兼容协议）验收通过；key 全程仅经环境变量传递，未落盘/未进 git/未进日志。
 - **遗留**：API Key 由甲方持有，本仓库与日志未存任何凭据；`deepseek-chat` 实际路由到 `deepseek-flash` 需甲方留意（如需指定模型可在配置里改 model）。
+
+## 2026-12-15 - Phase 4d GUI 返工（审查后修复）
+
+- **返工范围**：R1 设置校验（客户端崩溃）、R2 译文落盘（核心闭环）、R3 多 Mod 队列/取消失效 3 阻断 + Y1/Y3/Y4/Y5/Y6/Y10 必改 + J1/J2/J3/J4/Y2/Y8/Y9 蓝项；Y7 未做。
+- **新增（main）**：`gui/AiSettingsForm`（表单纯校验）、`gui/AiTranslationStore`（zh_cn.ai.json 合并写盘/损坏备份/原子替换）、`gui/TranslationCoordinator`（按 namespace 规划 + 多 Mod 顺序队列 + 聚合进度 + 取消停止队列 + 失败/取消仍写成功部分）；`TranslationManager` 去掉 doTranslate 隐式清 cancelled、新增显式 `reset()`；`GuiState` 增错误消息标志与 lastErrors；`AiSettingsStore.Settings` 紧凑构造器全字段夹紧。
+- **新增（client）**：`gui/AimlModMenuEntry`（ModMenuApi 独立入口，避免无 ModMenu 时 NoClassDefFoundError）；`AimlGuiClient` 改为委托翻译队列（submitTranslations/pause/resume/cancelTranslation、switchScreen 清消息），不再 implements ModMenuApi；`AISettingsScreen` 重写（单 Provider、校验、滚轮滚动、底栏提示）；`ModListEntry` 更新列+截断；`ModManagementScreen` 重扫防重入/只弹新增；`TranslationTaskScreen` 取消走队列并展示错误明细；`NewModPromptScreen` 一次提交整批并显示消息。
+- **测试**：119 → 149（+30）：AiSettingsFormTest 7、AiTranslationStoreTest 6、TranslationCoordinatorTest 8、AiSettingsStoreTest +4、GuiStateTest +2、TranslationManagerTest +1、其余 +2 计入（详见 docs/evidence/phase4/test-counts.txt）。最终 `./gradlew test`：tests=149, passed=148, skipped=1, failures=0；build 成功；runClient 冒烟 EXIT=0。
+- **遗留**：Y7 unignore 入口未做；`/aiml` 真实世界聊天执行仍未自动冒烟（标题界面仅验证同一 registerCommands 逻辑）。

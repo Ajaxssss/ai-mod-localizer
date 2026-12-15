@@ -53,8 +53,12 @@ public final class GuiState {
 
 	private volatile Snapshot snapshot = Snapshot.idle();
 
-	/** 一次性 UI 提示消息（如“连接成功/凭据已删除”），由 Screen 读取后自行清除。 */
+	/** UI 提示消息（如“连接成功/凭据已删除/配置非法”），切屏时由 {@link #clearMessage()} 清除。 */
 	private volatile String message = "";
+	/** 当前消息是否为错误（true 时界面用红色渲染）。 */
+	private volatile boolean messageError = false;
+	/** 最近一次翻译任务的错误明细（失败/超时/校验原因，最多保留若干条，供任务页展示）。 */
+	private volatile java.util.List<String> lastErrors = java.util.List.of();
 
 	public Snapshot snapshot() {
 		return snapshot;
@@ -66,10 +70,31 @@ public final class GuiState {
 
 	public void setMessage(String message) {
 		this.message = message == null ? "" : message;
+		this.messageError = false;
+	}
+
+	/** 设置一条错误消息（界面以红色显示），并清除普通消息标志。 */
+	public void setError(String message) {
+		this.message = message == null ? "" : message;
+		this.messageError = true;
+	}
+
+	/** 当前消息是否为错误消息。 */
+	public boolean isErrorMessage() {
+		return messageError && !message.isEmpty();
 	}
 
 	public void clearMessage() {
 		this.message = "";
+		this.messageError = false;
+	}
+
+	public java.util.List<String> lastErrors() {
+		return lastErrors;
+	}
+
+	public void setLastErrors(java.util.List<String> errors) {
+		this.lastErrors = errors == null ? java.util.List.of() : java.util.List.copyOf(errors);
 	}
 
 	/** 开始一个任务：记录 modId 与模型，清空计数，置 RUNNING。 */

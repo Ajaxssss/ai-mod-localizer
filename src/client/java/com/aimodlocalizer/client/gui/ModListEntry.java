@@ -2,6 +2,7 @@ package com.aimodlocalizer.client.gui;
 
 import com.aimodlocalizer.scanner.model.ModInfo;
 import com.aimodlocalizer.scanner.model.TranslationStatus;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ContainerObjectSelectionList;
@@ -60,20 +61,28 @@ public final class ModListEntry extends ContainerObjectSelectionList.Entry<ModLi
 		int right = getContentRight();
 		boolean ignored = screen.isIgnored(mod.id());
 
-		int nameColor = ignored ? 0xFF8A8A8A : 0xFFFFFFFF;
-		g.text(screen.getFont(), mod.name() + " (" + mod.id() + ")", x, y, nameColor);
-
-		String coverage = String.format(Locale.ROOT, "%.0f%%", mod.coverage() * 100.0);
-		String line2 = "v" + mod.version() + "  覆盖率 " + coverage + "  " + statusLabel(mod.status());
-		if (mod.untranslatedKeyCount() > 0) {
-			line2 += "  未译 " + mod.untranslatedKeyCount();
-		}
-		g.text(screen.getFont(), line2, x, y + 13, ignored ? 0xFF6F6F6F : 0xFFAAAAAA);
-
+		// 右侧两列按钮的位置先算出来：文字可用宽度严格限制在按钮列左侧，超长名称用「…」截断，
+		// 避免长 Mod 名/ID 溢出压到「开始汉化 / 重新翻译」按钮上（Y4）。
 		int btnW = 56;
 		int btnH = 18;
 		int col1 = right - btnW * 2 - 2;
 		int col2 = right - btnW;
+		int textMaxWidth = Math.max(24, col1 - x - 6);
+		Font font = screen.getFont();
+
+		int nameColor = ignored ? 0xFF8A8A8A : 0xFFFFFFFF;
+		String nameLine = trimWithEllipsis(font, mod.name() + " (" + mod.id() + ")", textMaxWidth);
+		g.text(font, nameLine, x, y, nameColor);
+
+		String coverage = String.format(Locale.ROOT, "%.0f%%", mod.coverage() * 100.0);
+		// 「更新」列：需求要求展示该 Mod 是否存在更新；本期不联网查询，按用户决定以占位「未知」显示（Y3）。
+		String line2 = "v" + mod.version() + "  覆盖率 " + coverage + "  " + statusLabel(mod.status())
+				+ "  更新: 未知";
+		if (mod.untranslatedKeyCount() > 0) {
+			line2 += "  未译 " + mod.untranslatedKeyCount();
+		}
+		g.text(font, trimWithEllipsis(font, line2, textMaxWidth), x, y + 13, ignored ? 0xFF6F6F6F : 0xFFAAAAAA);
+
 		position(startButton, col1, y, btnW, btnH);
 		position(retranslateButton, col2, y, btnW, btnH);
 		position(ignoreButton, col1, y + btnH + 2, btnW, btnH);
@@ -83,6 +92,26 @@ public final class ModListEntry extends ContainerObjectSelectionList.Entry<ModLi
 		retranslateButton.extractRenderState(g);
 		ignoreButton.extractRenderState(g);
 		detailButton.extractRenderState(g);
+	}
+
+	/** 按像素宽度裁剪文本，超出时以 {@code …} 结尾（省略号本身也计入宽度）。 */
+	static String trimWithEllipsis(Font font, String text, int maxWidth) {
+		if (text == null) {
+			return "";
+		}
+		if (font.width(text) <= maxWidth) {
+			return text;
+		}
+		String ellipsis = "…";
+		int ellipsisWidth = font.width(ellipsis);
+		if (ellipsisWidth >= maxWidth) {
+			return "";
+		}
+		int end = text.length();
+		while (end > 0 && font.width(text.substring(0, end)) + ellipsisWidth > maxWidth) {
+			end--;
+		}
+		return text.substring(0, end) + ellipsis;
 	}
 
 	private void position(Button b, int bx, int by, int bw, int bh) {

@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.aimodlocalizer.pack.ResourcePackGeneratorTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-15T15:32:43.305Z" hostname="QROYS" time="0.663">
+<testsuite name="com.aimodlocalizer.pack.ResourcePackGeneratorTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-15T15:55:54.305Z" hostname="QROYS" time="0.596">
   <properties/>
-  <testcase name="failuresDoNotDamageOldPack(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.085"/>
-  <testcase name="invalidNamespaceTranslationsAreRejectedByConstructor()" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.003"/>
-  <testcase name="backupCleanupFailureIsReportedButNewPackStillSucceeds(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.049"/>
-  <testcase name="rollbackWhenReplacingOldPackFailsRestoresOldPackByteForByte(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.086"/>
-  <testcase name="repeatedPublishOfSameInputProducesIdenticalPack(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.059"/>
-  <testcase name="modernWithPositiveMaxMinorPublishesAndValidatesArrayMaxFormat(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.03"/>
-  <testcase name="legacyFormatWritesPackFormatAndSupportedFormats(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.031"/>
-  <testcase name="corruptPreviousPackFileIsTreatedAsEmpty(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.068"/>
-  <testcase name="emptyInputsAndEmptyNamespacesProducePackWithoutAssets(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.03"/>
+  <testcase name="failuresDoNotDamageOldPack(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.063"/>
+  <testcase name="invalidNamespaceTranslationsAreRejectedByConstructor()" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.001"/>
+  <testcase name="backupCleanupFailureIsReportedButNewPackStillSucceeds(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.058"/>
+  <testcase name="rollbackWhenReplacingOldPackFailsRestoresOldPackByteForByte(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.082"/>
+  <testcase name="repeatedPublishOfSameInputProducesIdenticalPack(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.045"/>
+  <testcase name="modernWithPositiveMaxMinorPublishesAndValidatesArrayMaxFormat(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.027"/>
+  <testcase name="legacyFormatWritesPackFormatAndSupportedFormats(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.026"/>
+  <testcase name="corruptPreviousPackFileIsTreatedAsEmpty(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.075"/>
+  <testcase name="emptyInputsAndEmptyNamespacesProducePackWithoutAssets(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.025"/>
   <testcase name="humanOverridesGenerated(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.026"/>
-  <testcase name="firstPublishCreatesPackWithMultipleNamespaces(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.042"/>
-  <testcase name="updatesKeepPreviousEntriesAndHumanCanOverrideOld(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.147"/>
+  <testcase name="firstPublishCreatesPackWithMultipleNamespaces(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.039"/>
+  <testcase name="updatesKeepPreviousEntriesAndHumanCanOverrideOld(Path)" classname="com.aimodlocalizer.pack.ResourcePackGeneratorTest" time="0.126"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

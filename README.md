@@ -84,6 +84,16 @@
 
 > 单元测试：`./gradlew test`（JUnit Jupiter 6.1.3）：`src/test/java/com/aimodlocalizer/pack/`（格式注册表、pack.mcmeta、输入读取、生成器合并/保留/原子替换回滚/故障注入/幂等）与 `src/test/java/com/aimodlocalizer/scanner/`（Phase 1 扫描与覆盖率）。
 
+## 已实现：游戏内 AI 翻译 GUI（Phase 4）
+
+- 入口：客户端命令 `/aiml` 或 Mod Menu 配置屏（Mod Menu 为纯可选开发依赖；未安装时 `modmenu` entrypoint 独立类不会被加载，不影响启动）。
+- 页面：**Mod 管理**（列表含名称/ID/版本/覆盖率/状态/未译数/「更新：未知」占位，行内开始汉化/重新翻译/忽略/详情）；**翻译任务**（当前 Mod、模型、批次、完成/失败计数、进度条、错误明细、暂停/继续/取消）；**AI 设置**（表单可滚轮滚动）；**Mod 详情**；**新增未汉化 Mod 询问屏**（重新扫描仅对新增未汉化 Mod 弹出，单次最多 5 个）。
+- 翻译落盘：按 `mod.namespaces()` 的**实际 namespace** 逐个请求，完成后把译文合并写入 `config/ai_mod_localizer/translations/<namespace>/zh_cn.ai.json`（扁平 JSON、UTF-8；已有旧键保留、同键覆盖；损坏旧文件先备份为 `.corrupt.bak`；绝不改人工 `zh_cn.json`），随后调用资源包发布/启用/重载。
+- 多 Mod 顺序队列：`翻译任务` 页聚合展示当前 Mod 总条目（= 各 namespace 之和）；取消会中止在途请求并停止后续 namespace/Mod，已成功写出的部分保留；暂停在当前批次结束后生效。
+- 设置校验：Batch Size 1~1000、Timeout 1~3600s、Retry 0~20、Temperature 0~2、Base URL 需 http(s)；非法输入红字提示且不落盘、不联网；旧坏配置文件加载时自动夹紧兜底。
+- Provider 仅「OpenAI 兼容」一项可选（其余未实现，不列出）。
+- **API Key 只保存在本次游戏运行的会话内存中，不落盘**；重启游戏后需重新在「AI 设置」中输入（UI 底栏有常驻提示）。
+
 ## 环境要求
 
 - **JDK 25**（Minecraft 26.4 与 Loom 1.19 的硬性要求；Java 21 无法构建）。执行 Gradle 前需让 `JAVA_HOME` 指向 JDK 25：

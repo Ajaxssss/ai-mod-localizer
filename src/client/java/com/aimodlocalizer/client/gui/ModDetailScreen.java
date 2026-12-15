@@ -53,7 +53,7 @@ public class ModDetailScreen extends Screen {
 
 	@Override
 	public void onClose() {
-		minecraft.gui.setScreen(parent);
+		AimlGuiClient.switchScreen(parent);
 	}
 
 	private List<DetailEntry> buildEntries() {

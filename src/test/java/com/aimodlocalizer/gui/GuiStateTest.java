@@ -97,4 +97,40 @@ class GuiStateTest {
 		}
 		pool.shutdownNow();
 	}
+
+	@Test
+	void errorMessageFlagDistinguishesErrorFromNormalMessage() {
+		GuiState state = new GuiState();
+		assertEquals("", state.message());
+		assertTrue(!state.isErrorMessage());
+
+		state.setMessage("设置已保存");
+		assertEquals("设置已保存", state.message());
+		assertTrue(!state.isErrorMessage());
+
+		state.setError("Batch Size 必须是整数");
+		assertEquals("Batch Size 必须是整数", state.message());
+		assertTrue(state.isErrorMessage());
+
+		state.setMessage("连接成功");
+		assertTrue(!state.isErrorMessage(), "普通消息应清掉错误标志");
+
+		state.setError("连接失败");
+		state.clearMessage();
+		assertEquals("", state.message());
+		assertTrue(!state.isErrorMessage());
+	}
+
+	@Test
+	void lastErrorsIsDefensiveCopy() {
+		GuiState state = new GuiState();
+		List<String> src = new ArrayList<>();
+		src.add("超时（>60s）");
+		state.setLastErrors(src);
+		src.add("后续修改不应影响快照");
+		assertEquals(1, state.lastErrors().size());
+		assertEquals("超时（>60s）", state.lastErrors().get(0));
+		state.setLastErrors(null);
+		assertTrue(state.lastErrors().isEmpty());
+	}
 }

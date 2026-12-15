@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.aimodlocalizer.pack.PackMetadataWriterTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-15T15:32:43.298Z" hostname="QROYS" time="0.005">
+<testsuite name="com.aimodlocalizer.pack.PackMetadataWriterTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-15T15:55:54.296Z" hostname="QROYS" time="0.007">
   <properties/>
   <testcase name="descriptionIsAlwaysPresentAndEscapedCorrectly()" classname="com.aimodlocalizer.pack.PackMetadataWriterTest" time="0.001"/>
   <testcase name="modernWritesMinAndMaxFormatWithoutPackFormat()" classname="com.aimodlocalizer.pack.PackMetadataWriterTest" time="0.001"/>
   <testcase name="legacyWritesPackFormatAndSupportedFormatsWithoutMinFormat()" classname="com.aimodlocalizer.pack.PackMetadataWriterTest" time="0.0"/>
-  <testcase name="modernSpecValidationMatchesMaxFormatSemantics()" classname="com.aimodlocalizer.pack.PackMetadataWriterTest" time="0.002"/>
+  <testcase name="modernSpecValidationMatchesMaxFormatSemantics()" classname="com.aimodlocalizer.pack.PackMetadataWriterTest" time="0.003"/>
   <testcase name="modernWithPositiveMaxMinorWritesArrayMaxFormat()" classname="com.aimodlocalizer.pack.PackMetadataWriterTest" time="0.001"/>
   <testcase name="modernWithMinorVersionWritesArrayMinAndArrayMax()" classname="com.aimodlocalizer.pack.PackMetadataWriterTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>

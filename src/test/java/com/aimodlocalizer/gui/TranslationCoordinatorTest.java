@@ -1,0 +1,453 @@
+package com.aimodlocalizer.gui;
+
+import com.aimodlocalizer.ai.TranslationManager;
+import com.aimodlocalizer.scanner.model.LanguageEntry;
+import com.aimodlocalizer.scanner.model.ModInfo;
+import com.aimodlocalizer.scanner.model.NamespaceInfo;
+import com.aimodlocalizer.scanner.model.TranslationStatus;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * {@link TranslationCoordinator} 测试（R2/R3）：按 namespace 分组、多 Mod 顺序队列、进度聚合、取消停止队列、
+ * 失败/取消仍写成功部分、译文合并写入 zh_cn.ai.json。
+ */
+class TranslationCoordinatorTest {
+
+	// ------------------------------------------------------------------
+	// 测试夹具
+	// ------------------------------------------------------------------
+
+	private static LanguageEntry entry(String key, String en, String zh, boolean translated) {
+		return new LanguageEntry(key, en, zh, translated);
+	}
+
+	private static NamespaceInfo ns(String namespace, LanguageEntry... entries) {
+		List<LanguageEntry> list = List.of(entries);
+		int en = list.size();
+		int translated = (int) list.stream().filter(LanguageEntry::translated).count();
+		return new NamespaceInfo(namespace, list, true, false, en, translated, en - translated,
+				en - translated, 0, 0, 0, en == 0 ? 0.0 : translated / (double) en,
+				translated == en ? TranslationStatus.COMPLETE : (translated == 0 ? TranslationStatus.UNTRANSLATED : TranslationStatus.PARTIAL));
+	}
+
+	private static ModInfo mod(String id, NamespaceInfo... namespaces) {
+		List<NamespaceInfo> nsList = List.of(namespaces);
+		int en = nsList.stream().mapToInt(NamespaceInfo::englishKeyCount).sum();
+		int tr = nsList.stream().mapToInt(NamespaceInfo::translatedKeyCount).sum();
+		return new ModInfo(id, id.toUpperCase() + " Name", "1.0.0", "fabric", "CLIENT", "", "", List.of(), null,
+				"PATH", null, List.of("/tmp/" + id), nsList, en, tr, en - tr,
+				en == 0 ? 0.0 : tr / (double) en, tr == en ? TranslationStatus.COMPLETE : TranslationStatus.UNTRANSLATED,
+				List.of());
+	}
+
+	/** 可编程假翻译器：按 (modId, namespace) 返回脚本化结果，并记录调用顺序与 force 标志。 */
+	private static class FakeTranslator implements TranslationCoordinator.Translator {
+		record Call(String modId, String namespace, Map<String, String> entries, boolean force) {
+		}
+
+		/** 每次 translate 调用的脚本（按顺序消费）；未提供时默认把每个键翻成「译:英文」。 */
+		final List<java.util.function.Function<Call, CompletableFuture<TranslationManager.TranslateResult>>> scripts = new ArrayList<>();
+		final List<Call> calls = Collections.synchronizedList(new ArrayList<>());
+		final List<GuiState.Snapshot> snapshotsAtCall = Collections.synchronizedList(new ArrayList<>());
+		final List<GuiState.Snapshot> snapshotsOnProgress = Collections.synchronizedList(new ArrayList<>());
+		final List<Boolean> resetCalls = Collections.synchronizedList(new ArrayList<>());
+		final AtomicInteger cancelCalls = new AtomicInteger();
+		final AtomicInteger pauseCalls = new AtomicInteger();
+		final AtomicInteger resumeCalls = new AtomicInteger();
+		volatile GuiState state;
+		volatile Consumer<TranslationManager.BatchProgress> listener;
+		volatile boolean cancelledFlag = false;
+
+		@Override
+		public void reset() {
+			resetCalls.add(true);
+			cancelledFlag = false;
+		}
+
+		@Override
+		public CompletableFuture<TranslationManager.TranslateResult> translate(String modId, String namespace,
+				Map<String, String> entries, boolean force) {
+			Call call = new Call(modId, namespace, new LinkedHashMap<>(entries), force);
+			calls.add(call);
+			if (state != null) {
+				snapshotsAtCall.add(state.snapshot());
+			}
+			if (cancelledFlag) {
+				return CompletableFuture.completedFuture(new TranslationManager.TranslateResult(
+						Map.of(), entries.size(), 0, 0, 0, true, List.of()));
+			}
+			synchronized (scripts) {
+				if (!scripts.isEmpty()) {
+					return scripts.remove(0).apply(call);
+				}
+			}
+			TranslationManager.TranslateResult result = echoResult(call);
+			Consumer<TranslationManager.BatchProgress> l = listener;
+			if (l != null) {
+				l.accept(new TranslationManager.BatchProgress(call.modId(), 1, 1, result.completedKeys(),
+						call.entries().size(), result.failedKeys()));
+				if (state != null) {
+					snapshotsOnProgress.add(state.snapshot());
+				}
+			}
+			return CompletableFuture.completedFuture(result);
+		}
+
+		static TranslationManager.TranslateResult echoResult(Call call) {
+			LinkedHashMap<String, String> out = new LinkedHashMap<>();
+			for (Map.Entry<String, String> e : call.entries().entrySet()) {
+				out.put(e.getKey(), "译:" + e.getValue());
+			}
+			return new TranslationManager.TranslateResult(out, call.entries().size(), 0, out.size(), 0, false, List.of());
+		}
+
+		@Override
+		public void setBatchListener(Consumer<TranslationManager.BatchProgress> listener) {
+			this.listener = listener;
+		}
+
+		@Override
+		public void cancel() {
+			cancelledFlag = true;
+			cancelCalls.incrementAndGet();
+		}
+
+		@Override
+		public void pause() {
+			pauseCalls.incrementAndGet();
+		}
+
+		@Override
+		public void resume() {
+			resumeCalls.incrementAndGet();
+		}
+	}
+
+	private static List<String> keysOf(Path file) throws IOException {
+		return new ArrayList<>(com.google.gson.JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8))
+				.getAsJsonObject().keySet());
+	}
+
+	private static Map<String, String> jsonOf(Path file) throws IOException {
+		Map<String, String> map = new LinkedHashMap<>();
+		com.google.gson.JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8))
+				.getAsJsonObject().entrySet().forEach(e -> map.put(e.getKey(), e.getValue().getAsString()));
+		return map;
+	}
+
+	// ------------------------------------------------------------------
+	// planNamespaces：按 namespace 分组（不再拿 modId 当 namespace）
+	// ------------------------------------------------------------------
+
+	@Test
+	void planNamespacesUsesEachNamespaceAndOnlyUntranslatedEntries() {
+		ModInfo m = mod("mymod",
+				ns("alpha", entry("k1", "One", null, false), entry("k2", "Two", "二", true), entry("k3", "Three", null, false)),
+				ns("beta", entry("k4", "Four", null, false)),
+				ns("gamma", entry("k5", "Five", "五", true)));
+
+		List<TranslationCoordinator.NamespaceJob> jobs = TranslationCoordinator.planNamespaces(m, false);
+		assertEquals(2, jobs.size(), "gamma 全部已译不应产生任务");
+		assertEquals("alpha", jobs.get(0).namespace());
+		assertEquals(List.of("k1", "k3"), new ArrayList<>(jobs.get(0).entries().keySet()));
+		assertEquals("One", jobs.get(0).entries().get("k1"));
+		assertEquals("beta", jobs.get(1).namespace());
+		assertEquals(List.of("k4"), new ArrayList<>(jobs.get(1).entries().keySet()));
+		assertEquals(3, TranslationCoordinator.plannedEntryCount(m, false));
+	}
+
+	@Test
+	void forcePlanIncludesAllKeysIncludingTranslated() {
+		ModInfo m = mod("mymod",
+				ns("alpha", entry("k1", "One", null, false), entry("k2", "Two", "二", true)),
+				ns("beta", entry("k3", "Three", "三", true)));
+		List<TranslationCoordinator.NamespaceJob> jobs = TranslationCoordinator.planNamespaces(m, true);
+		assertEquals(2, jobs.size());
+		assertEquals(2, jobs.get(0).entries().size());
+		assertEquals(1, jobs.get(1).entries().size());
+		assertEquals(3, TranslationCoordinator.plannedEntryCount(m, true));
+	}
+
+	// ------------------------------------------------------------------
+	// 多 namespace + 多 Mod 顺序队列：写盘 + 聚合进度
+	// ------------------------------------------------------------------
+
+	@Test
+	void queueRunsModsInOrderAggregatesEntriesAndWritesEachNamespaceFile(@TempDir Path dir) throws Exception {
+		GuiState state = new GuiState();
+		FakeTranslator translator = new FakeTranslator();
+		translator.state = state;
+		AtomicInteger publishCount = new AtomicInteger();
+		AiTranslationStore store = new AiTranslationStore(dir);
+		TranslationCoordinator coordinator = new TranslationCoordinator(state, translator,
+				(ns, tr) -> store.mergeAndWrite(ns, tr).totalKeys(), publishCount::incrementAndGet);
+
+		ModInfo modA = mod("moda",
+				ns("alpha", entry("k1", "One", null, false), entry("k2", "Two", "二", true), entry("k3", "Three", null, false)),
+				ns("beta", entry("k4", "Four", null, false)));
+		ModInfo modB = mod("modb", ns("modb", entry("k5", "Five", null, false)));
+
+		CompletableFuture<Void> run = coordinator.start(List.of(modA, modB), false, "deepseek-chat");
+		assertNotNull(run);
+		run.get(10, TimeUnit.SECONDS);
+
+		// 1) 调用顺序：ModA 先 alpha 后 beta，再 ModB 的 modb；namespace 用实际 ns 名而不是 modId
+		assertEquals(3, translator.calls.size());
+		assertEquals("moda/alpha", translator.calls.get(0).modId() + "/" + translator.calls.get(0).namespace());
+		assertEquals("moda/beta", translator.calls.get(1).modId() + "/" + translator.calls.get(1).namespace());
+		assertEquals("modb/modb", translator.calls.get(2).modId() + "/" + translator.calls.get(2).namespace());
+		assertEquals(List.of("k1", "k3"), new ArrayList<>(translator.calls.get(0).entries().keySet()));
+		assertFalse(translator.calls.get(0).force());
+
+		// 2) 一个 Mod 多个 namespace：聚合总条目（modA = 2 + 1 = 3），不是每个 namespace 各自 startTask
+		assertEquals("moda", translator.snapshotsAtCall.get(0).currentModId());
+		assertEquals(3, translator.snapshotsAtCall.get(0).totalEntries(), "alpha 开始时应显示 ModA 聚合总数 2+1");
+		assertEquals(3, translator.snapshotsAtCall.get(1).totalEntries(), "beta 开始时仍应是 ModA 聚合总数 3");
+		assertEquals("modb", translator.snapshotsAtCall.get(2).currentModId());
+		assertEquals(1, translator.snapshotsAtCall.get(2).totalEntries());
+
+		// 3) 每个 namespace 的结果都写到了 <ns>/zh_cn.ai.json（用 ns 名做目录，不是 mod id）
+		Map<String, String> alpha = jsonOf(dir.resolve("alpha").resolve("zh_cn.ai.json"));
+		assertEquals(Map.of("k1", "译:One", "k3", "译:Three"), alpha, "已译的 k2 不应被重复写入/覆盖 AI 文件");
+		assertEquals(Map.of("k4", "译:Four"), jsonOf(dir.resolve("beta").resolve("zh_cn.ai.json")));
+		assertEquals(Map.of("k5", "译:Five"), jsonOf(dir.resolve("modb").resolve("zh_cn.ai.json")));
+		assertFalse(Files.exists(dir.resolve("moda")));
+
+		// 4) 每个写出了文件的 Mod 触发一次资源包发布；共 2 次
+		assertEquals(2, publishCount.get());
+
+		// 5) 过程中进度聚合（R3 核心）：alpha 进度 2/3；beta 开始时在 2/3 基础上累加到 3/3（而不是重置成 1/1）；
+		//    随后 modB 开始新任务才重置为 1/1
+		assertEquals(3, translator.snapshotsOnProgress.size());
+		GuiState.Snapshot p0 = translator.snapshotsOnProgress.get(0);
+		assertEquals(2, p0.completedEntries());
+		assertEquals(3, p0.totalEntries());
+		assertEquals(1, p0.currentBatch());
+		assertEquals(1, p0.batchCount());
+		GuiState.Snapshot p1 = translator.snapshotsOnProgress.get(1);
+		assertEquals(3, p1.completedEntries(), "跨 namespace 的已完成数应累加");
+		assertEquals(3, p1.totalEntries(), "总条目数保持该 Mod 聚合值");
+		assertEquals(2, p1.currentBatch(), "批次序号应累计（alpha 1 批 + beta 第 1 批 = 2）");
+		GuiState.Snapshot p2 = translator.snapshotsOnProgress.get(2);
+		assertEquals("modb", p2.currentModId());
+		assertEquals(1, p2.completedEntries());
+		assertEquals(1, p2.totalEntries());
+		// 6) 终态：DONE，当前 Mod=modb（1/1），全局消息汇总写入 4 个键
+		GuiState.Snapshot end = state.snapshot();
+		assertEquals(GuiState.Status.DONE, end.status());
+		assertEquals("modb", end.currentModId());
+		assertEquals(1, end.completedEntries());
+		assertEquals(0, end.failedEntries());
+		assertEquals(1, end.totalEntries());
+		assertFalse(state.isErrorMessage());
+		assertTrue(state.message().contains("4"), state.message());
+		assertTrue(translator.resetCalls.size() >= 1, "队列开始应先 reset 管理器取消标志");
+		coordinator.shutdown();
+	}
+
+	// ------------------------------------------------------------------
+	// 取消：当前 namespace 取消后不再提交后续 namespace / 后续 Mod，已有译文保留
+	// ------------------------------------------------------------------
+
+	@Test
+	void cancelStopsRemainingNamespacesAndModsAndKeepsPartialTranslations(@TempDir Path dir) throws Exception {
+		GuiState state = new GuiState();
+		FakeTranslator translator = new FakeTranslator();
+		translator.state = state;
+		AtomicInteger publishCount = new AtomicInteger();
+		AiTranslationStore store = new AiTranslationStore(dir);
+		TranslationCoordinator coordinator = new TranslationCoordinator(state, translator,
+				(ns, tr) -> store.mergeAndWrite(ns, tr).totalKeys(), publishCount::incrementAndGet);
+
+		CompletableFuture<TranslationManager.TranslateResult> inFlight = new CompletableFuture<>();
+		CountDownLatch started = new CountDownLatch(1);
+		translator.scripts.add(call -> {
+			started.countDown();
+			return inFlight;
+		});
+
+		ModInfo modA = mod("moda",
+				ns("alpha", entry("k1", "One", null, false), entry("k3", "Three", null, false)),
+				ns("beta", entry("k4", "Four", null, false)));
+		ModInfo modB = mod("modb", ns("modb", entry("k5", "Five", null, false)));
+
+		CompletableFuture<Void> run = coordinator.start(List.of(modA, modB), false, "deepseek-chat");
+		assertTrue(started.await(5, TimeUnit.SECONDS));
+		coordinator.cancel();
+		assertEquals(1, translator.cancelCalls.get(), "cancel 应转调底层 manager.cancel()");
+		// 模拟 manager 被取消：当前请求以 cancelled=true 返回，并带上一批已成功的译文（k1）
+		inFlight.complete(new TranslationManager.TranslateResult(
+				Map.of("k1", "译:One"), 2, 1, 0, 1, true, List.of("alpha: 超时（>60s）")));
+		run.get(10, TimeUnit.SECONDS);
+
+		assertEquals(1, translator.calls.size(), "取消后不得再提交 beta 或 modB 的翻译请求");
+		// 已成功的部分仍落盘
+		assertEquals(Map.of("k1", "译:One"), jsonOf(dir.resolve("alpha").resolve("zh_cn.ai.json")));
+		assertFalse(Files.exists(dir.resolve("beta").resolve("zh_cn.ai.json")));
+		assertFalse(Files.exists(dir.resolve("modb").resolve("zh_cn.ai.json")));
+		assertEquals(1, publishCount.get(), "已写出文件的 ModA 仍应触发一次发布");
+		GuiState.Snapshot end = state.snapshot();
+		assertEquals(GuiState.Status.CANCELLED, end.status());
+		assertTrue(state.message().contains("取消"), state.message());
+		assertFalse(coordinator.isActive());
+		coordinator.shutdown();
+	}
+
+	@Test
+	void cancelBeforeFirstRequestStopsWholeQueue(@TempDir Path dir) throws Exception {
+		GuiState state = new GuiState();
+		FakeTranslator translator = new FakeTranslator() {
+			@Override
+			public CompletableFuture<TranslationManager.TranslateResult> translate(String modId, String namespace,
+					Map<String, String> entries, boolean force) {
+				// 第一个请求到达前就被取消：模拟 manager 拒绝了排队请求
+				cancelledFlag = true;
+				return super.translate(modId, namespace, entries, force);
+			}
+		};
+		AiTranslationStore store = new AiTranslationStore(dir);
+		TranslationCoordinator coordinator = new TranslationCoordinator(state, translator,
+				(ns, tr) -> store.mergeAndWrite(ns, tr).totalKeys(), () -> { });
+		ModInfo modA = mod("moda", ns("alpha", entry("k1", "One", null, false)));
+		ModInfo modB = mod("modb", ns("modb", entry("k5", "Five", null, false)));
+		CompletableFuture<Void> run = coordinator.start(List.of(modA, modB), false, "m");
+		run.get(10, TimeUnit.SECONDS);
+		// 即使取消标志没被上层置位，底层返回 cancelled 也必须让队列立即停止
+		assertEquals(1, translator.calls.size(), "第一个 namespace 返回 cancelled 后不得继续 modB");
+		assertEquals(GuiState.Status.CANCELLED, state.snapshot().status());
+		coordinator.shutdown();
+	}
+
+	// ------------------------------------------------------------------
+	// 失败：仍写成功部分，终态 FAILED 并带错误明细
+	// ------------------------------------------------------------------
+
+	@Test
+	void failedNamespaceStillWritesPartialTranslationsAndCollectsErrors(@TempDir Path dir) throws Exception {
+		GuiState state = new GuiState();
+		FakeTranslator translator = new FakeTranslator();
+		translator.state = state;
+		AtomicInteger publishCount = new AtomicInteger();
+		AiTranslationStore store = new AiTranslationStore(dir);
+		TranslationCoordinator coordinator = new TranslationCoordinator(state, translator,
+				(ns, tr) -> store.mergeAndWrite(ns, tr).totalKeys(), publishCount::incrementAndGet);
+
+		// alpha：k1 成功、k2 失败（超时）
+		translator.scripts.add(call -> CompletableFuture.completedFuture(new TranslationManager.TranslateResult(
+				Map.of("k1", "译:One"), 2, 0, 1, 1, false, List.of("超时（>60s）"))));
+		ModInfo modA = mod("moda",
+				ns("alpha", entry("k1", "One", null, false), entry("k2", "Two", null, false)),
+				ns("beta", entry("k3", "Three", null, false)));
+
+		coordinator.start(List.of(modA), false, "m").get(10, TimeUnit.SECONDS);
+
+		assertEquals(2, translator.calls.size(), "alpha 有失败条目不应阻止同 Mod 的 beta 继续");
+		assertEquals(Map.of("k1", "译:One"), jsonOf(dir.resolve("alpha").resolve("zh_cn.ai.json")), "失败时仍写成功部分");
+		assertEquals(Map.of("k3", "译:Three"), jsonOf(dir.resolve("beta").resolve("zh_cn.ai.json")));
+		GuiState.Snapshot end = state.snapshot();
+		assertEquals(GuiState.Status.FAILED, end.status());
+		assertEquals(1, end.failedEntries());
+		assertEquals(2, end.completedEntries(), "alpha 成功 1 个 + beta 成功 1 个 = 2（失败的 k2 不计入完成）");
+		assertEquals(3, end.totalEntries());
+		assertTrue(state.isErrorMessage());
+		assertTrue(state.lastErrors().stream().anyMatch(e -> e.contains("超时")), "errors=" + state.lastErrors());
+		assertEquals(1, publishCount.get());
+		coordinator.shutdown();
+	}
+
+	@Test
+	void writeFailureIsReportedAsFailure(@TempDir Path dir) throws Exception {
+		GuiState state = new GuiState();
+		FakeTranslator translator = new FakeTranslator();
+		TranslationCoordinator coordinator = new TranslationCoordinator(state, translator,
+				(ns, tr) -> {
+					throw new IOException("disk full");
+				}, () -> { });
+		ModInfo modA = mod("moda", ns("alpha", entry("k1", "One", null, false)));
+		coordinator.start(List.of(modA), false, "m").get(10, TimeUnit.SECONDS);
+		GuiState.Snapshot end = state.snapshot();
+		assertEquals(GuiState.Status.FAILED, end.status());
+		assertTrue(state.lastErrors().stream().anyMatch(e -> e.contains("写入 zh_cn.ai.json 失败")), "errors=" + state.lastErrors());
+		coordinator.shutdown();
+	}
+
+	// ------------------------------------------------------------------
+	// 同一时间只允许一个队列；force 透传；无任务时的提示
+	// ------------------------------------------------------------------
+
+	@Test
+	void secondQueueIsRejectedWhileFirstIsRunning(@TempDir Path dir) throws Exception {
+		GuiState state = new GuiState();
+		FakeTranslator translator = new FakeTranslator();
+		TranslationCoordinator coordinator = new TranslationCoordinator(state, translator,
+				(ns, tr) -> 0, () -> { });
+		CompletableFuture<TranslationManager.TranslateResult> gate = new CompletableFuture<>();
+		CountDownLatch started = new CountDownLatch(1);
+		translator.scripts.add(call -> {
+			started.countDown();
+			return gate;
+		});
+		ModInfo modA = mod("moda", ns("alpha", entry("k1", "One", null, false)));
+		ModInfo modB = mod("modb", ns("modb", entry("k5", "Five", null, false)));
+
+		CompletableFuture<Void> first = coordinator.start(List.of(modA), false, "m");
+		assertTrue(started.await(5, TimeUnit.SECONDS));
+		assertTrue(coordinator.isActive());
+		assertNull(coordinator.start(List.of(modB), false, "m"), "已有队列在跑时应拒绝启动新队列");
+		gate.complete(FakeTranslator.echoResult(translator.calls.get(0)));
+		first.get(10, TimeUnit.SECONDS);
+		assertFalse(coordinator.isActive());
+		assertEquals(1, translator.calls.size(), "被拒绝的 modB 不应被翻译");
+		coordinator.shutdown();
+	}
+
+	@Test
+	void forceFlagIsPassedThroughToTranslator(@TempDir Path dir) throws Exception {
+		GuiState state = new GuiState();
+		FakeTranslator translator = new FakeTranslator();
+		TranslationCoordinator coordinator = new TranslationCoordinator(state, translator,
+				(ns, tr) -> 0, () -> { });
+		ModInfo modA = mod("moda", ns("alpha", entry("k1", "One", "一", true), entry("k2", "Two", null, false)));
+		coordinator.start(List.of(modA), true, "m").get(10, TimeUnit.SECONDS);
+		assertEquals(1, translator.calls.size());
+		assertTrue(translator.calls.get(0).force(), "force=true 必须透传给 TranslationManager");
+		assertEquals(List.of("k1", "k2"), new ArrayList<>(translator.calls.get(0).entries().keySet()), "force 应包含已译键");
+		coordinator.shutdown();
+	}
+
+	@Test
+	void emptyModsSetMessageWithoutRunning(@TempDir Path dir) throws Exception {
+		GuiState state = new GuiState();
+		FakeTranslator translator = new FakeTranslator();
+		TranslationCoordinator coordinator = new TranslationCoordinator(state, translator,
+				(ns, tr) -> 0, () -> { });
+		ModInfo nothing = mod("empty", ns("alpha", entry("k1", "One", "一", true)));
+		coordinator.start(List.of(nothing), false, "m").get(5, TimeUnit.SECONDS);
+		assertEquals(0, translator.calls.size());
+		assertEquals(GuiState.Status.DONE, state.snapshot().status());
+		assertTrue(state.message().contains("没有需要翻译"), state.message());
+		coordinator.shutdown();
+	}
+}

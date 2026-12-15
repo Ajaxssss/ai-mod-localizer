@@ -3,7 +3,7 @@
 	"id": "ai_mod_localizer",
 	"version": "${version}",
 	"name": "AI Mod Localizer",
-	"description": "用 AI 把模组文本翻成中文（0.1.0 为安装验证版，暂未提供翻译功能）",
+	"description": "用 AI（OpenAI 兼容接口）把模组英文文本翻译成中文：游戏内 GUI 管理 Mod、后台翻译并按命名空间写入 zh_cn.ai.json，自动生成资源包并启用",
 	"authors": [
 		"AI Mod Localizer Team"
 	],
@@ -19,7 +19,7 @@
 			"com.aimodlocalizer.client.gui.AimlGuiClient"
 		],
 		"modmenu": [
-			"com.aimodlocalizer.client.gui.AimlGuiClient"
+			"com.aimodlocalizer.client.gui.AimlModMenuEntry"
 		]
 	},
 	"depends": {

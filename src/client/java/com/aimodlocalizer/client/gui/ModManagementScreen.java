@@ -22,14 +22,21 @@ import java.util.Set;
 public class ModManagementScreen extends Screen {
 
 	private final Screen parent;
-	private final Set<String> promptedMods = new HashSet<>();
+	/** 进入本界面时已存在的 Mod id 快照：只有后续「重新扫描」新出现的 Mod 才会弹三按钮询问屏（Y8）。 */
+	private final Set<String> knownModIds = new HashSet<>();
 	private ModSelectionList list;
 	private ScanResult scanResult;
+	private boolean scanning = false;
 
 	public ModManagementScreen(Screen parent) {
 		super(Component.literal("AI Mod Localizer"));
 		this.parent = parent;
 		this.scanResult = AimlGuiClient.scanResult();
+		if (scanResult != null && scanResult.mods() != null) {
+			for (ModInfo mod : scanResult.mods()) {
+				knownModIds.add(mod.id());
+			}
+		}
 	}
 
 	@Override
@@ -71,7 +78,7 @@ public class ModManagementScreen extends Screen {
 	@Override
 	public void onClose() {
 		if (parent != null) {
-			minecraft.gui.setScreen(parent);
+			AimlGuiClient.switchScreen(parent);
 		} else {
 			super.onClose();
 		}
@@ -86,22 +93,34 @@ public class ModManagementScreen extends Screen {
 	}
 
 	void startTranslate(ModInfo mod) {
-		AimlGuiClient.submitTranslation(mod, false);
-		minecraft.gui.setScreen(new TranslationTaskScreen(this));
+		AimlGuiClient.guiState().clearMessage();
+		boolean started = AimlGuiClient.submitTranslation(mod, false);
+		// 失败（已有任务在跑/无可译条目）时保留 guiState 里的错误消息，直接进任务页即可看到原因；成功则切屏清旧消息
+		if (started) {
+			AimlGuiClient.switchScreen(new TranslationTaskScreen(this));
+		} else {
+			minecraft.gui.setScreen(new TranslationTaskScreen(this));
+		}
 	}
 
 	void retranslate(ModInfo mod) {
-		AimlGuiClient.submitTranslation(mod, true);
-		minecraft.gui.setScreen(new TranslationTaskScreen(this));
+		AimlGuiClient.guiState().clearMessage();
+		boolean started = AimlGuiClient.submitTranslation(mod, true);
+		if (started) {
+			AimlGuiClient.switchScreen(new TranslationTaskScreen(this));
+		} else {
+			minecraft.gui.setScreen(new TranslationTaskScreen(this));
+		}
 	}
 
 	void ignoreMod(ModInfo mod) {
 		AimlGuiClient.ignoreStore().temporaryIgnore(mod.id());
+		AimlGuiClient.guiState().setMessage("已忽略 " + mod.name() + "（本次会话）");
 		rebuildList();
 	}
 
 	void openDetail(ModInfo mod) {
-		minecraft.gui.setScreen(new ModDetailScreen(this, mod));
+		AimlGuiClient.switchScreen(new ModDetailScreen(this, mod));
 	}
 
 	// ------------------------------------------------------------------
@@ -109,16 +128,26 @@ public class ModManagementScreen extends Screen {
 	// ------------------------------------------------------------------
 
 	private void openTaskScreen() {
-		minecraft.gui.setScreen(new TranslationTaskScreen(this));
+		AimlGuiClient.switchScreen(new TranslationTaskScreen(this));
 	}
 
 	private void openSettings() {
-		minecraft.gui.setScreen(new AISettingsScreen(this));
+		AimlGuiClient.switchScreen(new AISettingsScreen(this));
 	}
 
 	private void rescan() {
+		if (scanning) {
+			return; // 防重入：上一次扫描尚未结束时不重复提交
+		}
+		scanning = true;
+		AimlGuiClient.guiState().setMessage("正在重新扫描 Mod…");
 		AimlGuiClient.rescanAsync(() -> {
+			scanning = false;
 			scanResult = AimlGuiClient.scanResult();
+			// 扫描完成时用户可能已切到别的界面：不抢占当前屏，只更新缓存数据
+			if (minecraft.gui.screen() != this) {
+				return;
+			}
 			rebuildList();
 			detectNewMods();
 		});
@@ -134,23 +163,36 @@ public class ModManagementScreen extends Screen {
 		list.replaceEntries(entries);
 	}
 
-	/** 扫描后检测「新增的未汉化 Mod」（本次出现、未汉化、未被忽略、未提示过），弹三按钮询问屏。 */
+	/**
+	 * 扫描后检测「新增的未汉化 Mod」：只把本次扫描新出现（不在进入界面时的 knownModIds 快照里）、未汉化完成、
+	 * 有英文键、未被忽略的 Mod 当作新增；单次最多提示 {@value #MAX_PROMPT_MODS} 个，避免首次重扫把全部未汉化 Mod 一起弹窗（Y8）。
+	 */
+	static final int MAX_PROMPT_MODS = 5;
+
 	private void detectNewMods() {
 		if (scanResult == null || scanResult.mods() == null) {
 			return;
 		}
 		List<ModInfo> newly = new ArrayList<>();
+		int skipped = 0;
 		for (ModInfo mod : scanResult.mods()) {
+			boolean isNew = !knownModIds.contains(mod.id());
+			knownModIds.add(mod.id());
+			if (!isNew) {
+				continue;
+			}
 			if (mod.status() != TranslationStatus.COMPLETE
 					&& mod.englishKeyCount() > 0
-					&& !isIgnored(mod.id())
-					&& !promptedMods.contains(mod.id())) {
-				promptedMods.add(mod.id());
-				newly.add(mod);
+					&& !isIgnored(mod.id())) {
+				if (newly.size() < MAX_PROMPT_MODS) {
+					newly.add(mod);
+				} else {
+					skipped++;
+				}
 			}
 		}
 		if (!newly.isEmpty()) {
-			minecraft.gui.setScreen(new NewModPromptScreen(this, newly));
+			minecraft.gui.setScreen(new NewModPromptScreen(this, newly, skipped));
 		}
 	}
 
