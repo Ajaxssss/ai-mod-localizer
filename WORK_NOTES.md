@@ -285,7 +285,7 @@
 
 ## 2026-12-17 - Phase 8 适配更多 Fabric Loader
 
-- **Phase**：Phase 8（需求翻译：译言者 communication-officer；兼容调研：万鉴识 mc-dev-advisor；实现与构建验证：程序元 java-mod-engineer；评测：品鉴行 quality-evaluator；编排/文档/复核：总监统乾坤）
+- **Phase**：Phase 8（需求翻译：译言者 communication-officer；兼容调研：万鉴识 mc-dev-advisor；实现与构建验证：程序元 java-mod-engineer；编排/文档/复核：总监统乾坤；注：已向品鉴行 quality-evaluator 发出 Phase 8 快速评测请求，交付前未返回独立报告，本轮由总监独立脚本核对代替）
 - **甲方需求**：在 Phase 7（MC 1.20.1–26.4 共 24 档案）基础上「适配更多 Fabric Loader」——此前所有档案 `fabricloader` 均写死 `>=0.20.1`。
 - **需求翻译（译言者）**：产出 `docs/phase8-fabric-loader-requirements.md`：一句话结论、对玩家/服主影响、7 条硬约束、必须做 M1–M6 / 最好做 N1–N6 / 以后做、三种口径（A 按档案下调+兼容核对 / B 只放宽不实测 / C 指定少量），推荐 A；D1–D8 待拍板；验收清单与建议验证范围。
 - **总监拍板**：口径 A；范围边界只放宽 Loader 下限与 Loader API 兼容，不扩 Fabric API 版本范围；`fabricloader` 下限取「该档案对齐 Fabric API 的 `depends.fabricloader` 传递下限」（本模组硬依赖 `fabric-api: *`，API 自身也校验 Loader）；26.4 保持 `>=0.20.1`（正式支持基线不变）；`loader_version` 开发依赖全部保持 0.20.1；版本号保持 `1.0.0`；旧 Loader 组合如实标「声明 + 静态核对级兼容（未实机验证）」；不改 Java 代码（API 层已证 0.13.0 起齐全）。
