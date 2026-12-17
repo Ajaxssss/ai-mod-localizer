@@ -3,8 +3,10 @@
 用 AI 把 Minecraft 模组（Mod）里的英文文本翻译成中文，并在游戏内自动生成、启用翻译资源包——**不用再等汉化组，也不用自己翻 json**。
 
 - 当前版本：**1.0.0**（MIT 许可证，作者：AI Mod Localizer Team）
-- 正式支持：**Minecraft 26.4**（客户端 Mod）、Fabric Loader ≥ 0.20.1、Fabric API、Java ≥ 25
-- 其他 26.x（26.1–26.3）为「编译级兼容，未实机验证」，详见 [版本兼容列表](docs/version-compatibility.md)
+- 支持范围：**Minecraft 1.20.1 – 26.4**（Fabric 客户端 Mod，Fabric Loader ≥ 0.20.1）
+  - ✅ **正式支持并实机验证**：Minecraft **26.4**（Java ≥ 25）
+  - ⚠️ **编译级兼容（未实机验证，非正式支持）**：1.20.1 – 1.21.11、26.1 – 26.3（按 MC 版本输出对应 Java 17/21/25 字节码，详见 [版本兼容列表](docs/version-compatibility.md)）
+- 当前正式产物：`ai-mod-localizer-1.0.0.jar`（MC 26.4）；其余版本按档案构建为 `ai-mod-localizer-1.0.0-mc<版本>.jar`
 
 ---
 
@@ -25,14 +27,23 @@
 
 | 依赖 | 要求 |
 |---|---|
-| Minecraft | **26.4**（正式支持；其他 26.x 见兼容表，1.21.x 不支持） |
-| Fabric Loader | ≥ 0.20.1 |
-| Fabric API | 26.4 对应版本（`fabric.mod.json` 声明 `fabric-api: *`；开发对齐 `0.169.4+26.4`） |
-| Java | ≥ 25 |
-| Mod Menu（可选） | 装了之后可从标题界面「Mods」进入本模组配置屏；不装不影响 `/aiml` 使用 |
+| Minecraft | **1.20.1 – 26.4**（**26.4 正式支持**；1.20.1–1.21.11 与 26.1–26.3 为编译级兼容，见兼容表）；选择与你的 MC 版本对应的 `ai-mod-localizer-1.0.0-mc<版本>.jar` |
+| Fabric Loader | ≥ 0.20.1（所有版本一致） |
+| Fabric API | 必需（`fabric.mod.json` 声明 `fabric-api: *`）；各 MC 版本编译对齐版本见 [版本兼容列表](docs/version-compatibility.md) |
+| Java | 运行游戏：26.x → ≥ 25；1.20.5–1.21.11 → ≥ 21；1.20.1–1.20.4 → ≥ 17 |
+| Mod Menu（可选） | 装了之后可从标题界面「Mods」进入本模组配置屏；不装不影响 `/aiml` 使用（旧版请装与 MC 对应版本的 Mod Menu） |
 
 步骤：
-1. 把 `ai-mod-localizer-1.0.0.jar` 放进整合包的 `mods/` 文件夹；
+1. **按你的 Minecraft 版本选对 jar**（默认构建产物只有 26.4；其他版本需按档案构建，或从各自的 `build-<版本>/libs/` 取）：
+
+   | Minecraft 版本 | 使用哪个 jar | 所在路径 |
+   |---|---|---|
+   | **26.4**（正式支持） | `ai-mod-localizer-1.0.0.jar` | `build/libs/` |
+   | 26.1 / 26.1.1 / 26.1.2 / 26.2 / 26.3 | `ai-mod-localizer-1.0.0-mc<版本>.jar` | `build-<版本>/libs/` |
+   | 1.20.1 – 1.21.11 各版本 | `ai-mod-localizer-1.0.0-mc<版本>.jar`（如 `-mc1.20.1.jar`） | `build-<版本>/libs/` |
+
+   生成命令示例：`./gradlew -Pmc=1.20.1 build`（其余版本把 `1.20.1` 换成目标版本；完整清单见 [版本兼容列表](docs/version-compatibility.md)）。**不要**把 26.4 的 `build/libs/ai-mod-localizer-1.0.0.jar` 放进旧版本 `mods/`（Loader 会按 `minecraft: ~26.4` 拒绝加载）。
+2. 把对应 jar 放进整合包的 `mods/` 文件夹（同一整合包只放一个版本的 jar）；
 2. 启动游戏（首次启动即可，无需先配置）；
 3. 游戏内输入 `/aiml` 打开 **AI Mod Localizer** 界面（或通过 Mod Menu 的配置按钮进入）。
 
@@ -68,26 +79,27 @@
 ## 5. API Key 与隐私
 
 - **API Key 存在哪？**
-  - **Windows（正式支持）**：用系统 DPAPI（`crypt32.dll`，仅当前 Windows 用户可解密）加密保存到 `config/ai_mod_localizer/credentials.dat`，**不落明文、不进日志**；重启游戏自动读回，无需重输（实机重启读回见验收表第 2 条）。文件损坏/换 Windows 用户无法解密时自动隔离为 `.corrupt.bak` 并提示重新输入。
+  - **Windows（26.4 正式支持）**：用系统 DPAPI（`crypt32.dll`，仅当前 Windows 用户可解密）加密保存到 `config/ai_mod_localizer/credentials.dat`，**不落明文、不进日志**；重启游戏自动读回，无需重输（实机重启读回见验收表第 2 条）。文件损坏/换 Windows 用户无法解密时自动隔离为 `.corrupt.bak` 并提示重新输入。**仅 26.4 生效**——legacy 版本（1.20.1–1.21.11，Java 17/21）见下条。
   - **macOS / Linux（可用，但非正式支持）**：可用，但 API Key **仅保存在本次运行内存**，每次重启游戏都需重新输入。
+  - **legacy 版本的 Windows（1.20.1–1.21.11，Java 17/21）**：这些版本无法使用 Java 25 的 FFM DPAPI 路径，同样**仅保存在本次运行内存**，重启游戏需重新输入（设置页会显示对应灰字提示；不落明文、不进日志）；26.4 的 Windows 持久化行为不变。
 - **会发送什么？** 翻译时只把你配置的 AI 服务商所需的**英文原文/待译条目**发送到**你自己填写的 Base URL**；不会上传 Mod 文件、不会上传你的中文译文。
 - **遥测/统计？** 无。本模组不包含任何遥测、统计、广告或第三方上报；唯一的外发请求就是你配置的 AI 翻译接口（以及你在设置页主动点击的「测试连接」）。
 - 其他数据都在本机 `config/ai_mod_localizer/`（设置、忽略名单、状态档案、翻译文件、资源包），均为纯本地文件。
 
 ## 6. 支持版本
 
-- 正式支持：**Minecraft 26.4**（唯一实测并发布的正式版本，产物 `ai-mod-localizer-1.0.0.jar`）。
-- 编译级兼容（**未实机验证，非正式支持**）：26.3 / 26.2 / 26.1.2 / 26.1，构建时使用 `-Pmc=<版本>` 生成带后缀的档案包。
-- 不支持：1.21.x 及更早。
-- 完整矩阵与说明见 **[docs/version-compatibility.md](docs/version-compatibility.md)**。
+- **正式支持**：**Minecraft 26.4**（唯一实机冒烟并发布的正式版本，产物 `ai-mod-localizer-1.0.0.jar`）。
+- **编译级兼容（未实机验证，非正式支持）**：1.20.1 / 1.20.2 / 1.20.3 / 1.20.4 / 1.20.5 / 1.20.6 / 1.21 / 1.21.1 / 1.21.2 / 1.21.3 / 1.21.4 / 1.21.5 / 1.21.6 / 1.21.7 / 1.21.8 / 1.21.9 / 1.21.10 / 1.21.11 / 26.1 / 26.1.1 / 26.1.2 / 26.2 / 26.3。构建时使用 `-Pmc=<版本>` 生成带 `-mc<版本>` 后缀的档案包到 `build-<版本>/libs/`（仓库不提交构建产物，需自行构建；`.gitignore` 已忽略 `build-*/`）。
+- **不支持**：1.20.1 之前、快照/预发布/RC。
+- 完整矩阵、各版本 Fabric API/ModMenu 对齐版本、Java/资源包格式与兼容层说明见 **[docs/version-compatibility.md](docs/version-compatibility.md)**。
 
 ## 7. 已知问题
 
 见 **[docs/known-issues.md](docs/known-issues.md)**。常见要点：
 - 首启自动播种（已全译 Mod 直接记完成）后，当次列表已同步显示「无更新」；
 - 「重新检查」复用全量后台重扫 + 评估；
-- 26.1–26.3 包只经过编译验证，未经实机运行；
-- 有些功能（如占位 Provider 类、1.21.x 支持）明确未实现。
+- 26.1–26.3 与 1.20.1–1.21.11 各档案包只经过编译/打包验证，未经实机运行；其中 legacy（Java 17/21）版本 API Key 仅内存保存；
+- 有些功能（如占位 Provider 类、更早 MC 版本支持）明确未实现。
 
 ## 8. 卸载 / 排障
 
@@ -97,7 +109,7 @@
   - 界面里没有中文？确认 `resourcepacks/AI_Mod_Localizer` 已启用并置顶，或点「重新扫描」/重启；看日志 `pack publish | skipped reason=...`。
   - 设置保存失败/红字？检查 Batch Size 1~1000、Timeout 1~3600、Retry 0~20、Base URL 以 `http(s)://` 开头；非法输入不会落盘也不联网。
   - 测试连接失败？检查 Base URL / 模型名 / API Key 是否有效（可在设置页「测试连接」直接看错误）。
-  - 重启后要重输 Key？非 Windows 系统属预期行为（仅内存）；Windows 上若提示凭据文件无法读取，请重新输入（详见第 5 节）。
+  - 重启后要重输 Key？**非 Windows 系统**属预期行为（仅内存）；**legacy 版本（1.20.1–1.21.11）在 Windows 上同样属预期行为**（这些版本走 Java 17/21，无 DPAPI 持久化，仅本次运行内存）；仅 **26.4 的 Windows** 会自动读回已保存 Key，若 26.4 提示凭据文件无法读取，请重新输入（详见第 5 节）。
 
 ## 9. 源码构建
 
@@ -109,7 +121,9 @@ export JAVA_HOME="<你的 JDK 25 路径>"        # Windows Git Bash 示例
 ./gradlew test                               # 仅单元测试
 AIML_GUI_SMOKE=1 ./gradlew runClient         # 开发客户端 + GUI 冒烟（仅开发期，正常游玩不触发）
 ./gradlew mcProfile                          # 查看当前版本档案
-./gradlew -Pmc=26.3 build                    # 编译级兼容档案（产物在 build-26.3/libs/，不覆盖 26.4 产物）
+./gradlew -Pmc=26.3 build                    # 26.3 档案（产物在 build-26.3/libs/，不覆盖 26.4 产物）
+./gradlew -Pmc=1.20.1 build                  # 1.20.1 legacy 档案（fabric-loom-remap，产物在 build-1.20.1/libs/）
+./gradlew -Pmc=1.21.11 build                 # 1.21.11 legacy 档案（产物在 build-1.21.11/libs/）
 ```
 
 更多（版本档案、模块职责、发布流程、测试）见 **[docs/developing.md](docs/developing.md)**；版本兼容调研存档见 [docs/version-compatibility-research.md](docs/version-compatibility-research.md)。
@@ -124,7 +138,7 @@ AIML_GUI_SMOKE=1 ./gradlew runClient         # 开发客户端 + GUI 冒烟（�
 
 ```
 ai-mod-localizer/
-├─ gradle/mc/                     # MC 版本配置档案（26.4 默认；26.3/26.2/26.1.2/26.1 编译级兼容）
+├─ gradle/mc/                     # MC 版本配置档案（26.4 默认；1.20.1–26.4 共 24 个版本）
 ├─ src/main/java/...              # 主源集：翻译引擎(ai)、状态/编排(gui)、资源包生成(pack)、扫描(scanner)
 ├─ src/client/java/...            # 客户端：GUI 屏幕、/aiml 入口、资源包发布、扫描接线
 ├─ src/versions/<profile>/java/   # 跨版本兼容层（AimlScreen / GuiCompat / GuiAccess / Entry 基类）

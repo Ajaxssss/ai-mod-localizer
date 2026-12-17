@@ -5,8 +5,8 @@ import net.minecraft.client.gui.components.ObjectSelectionList;
 
 /** 跨版本 ObjectSelectionList.Entry 适配（26.4/26.3/26.2 形态）。 */
 public abstract class VersionObjectEntry<T extends VersionObjectEntry<T>> extends ObjectSelectionList.Entry<T> {
-	protected abstract void renderEntry(GuiGraphicsExtractor g, int mouseX, int mouseY, boolean hovered, float partialTick);
+	protected abstract void renderEntry(AimlGraphics g, int mouseX, int mouseY, boolean hovered, float partialTick);
 	@Override public void extractContent(GuiGraphicsExtractor g, boolean hovered) {
-		renderEntry(g, 0, 0, hovered, 0.0f);
+		renderEntry(new AimlGraphics(g), 0, 0, hovered, 0.0f);
 	}
 }

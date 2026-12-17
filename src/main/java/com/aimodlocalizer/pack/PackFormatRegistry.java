@@ -23,7 +23,16 @@ public final class PackFormatRegistry {
 	private static Map<String, PackFormatSpec> buildTable() {
 		Map<String, PackFormatSpec> m = new LinkedHashMap<>();
 		// 旧版格式（≤ 64）：pack_format + supported_formats:[n, n]
+		m.put("1.20.1", PackFormatSpec.Legacy.of(15));
+		m.put("1.20.2", PackFormatSpec.Legacy.of(18));
+		m.put("1.20.3", PackFormatSpec.Legacy.of(22));
+		m.put("1.20.4", PackFormatSpec.Legacy.of(22));
+		m.put("1.20.5", PackFormatSpec.Legacy.of(32));
+		m.put("1.20.6", PackFormatSpec.Legacy.of(32));
+		m.put("1.21", PackFormatSpec.Legacy.of(34));
 		m.put("1.21.1", PackFormatSpec.Legacy.of(34));
+		m.put("1.21.2", PackFormatSpec.Legacy.of(42));
+		m.put("1.21.3", PackFormatSpec.Legacy.of(42));
 		m.put("1.21.4", PackFormatSpec.Legacy.of(46));
 		m.put("1.21.5", PackFormatSpec.Legacy.of(55));
 		m.put("1.21.6", PackFormatSpec.Legacy.of(63));

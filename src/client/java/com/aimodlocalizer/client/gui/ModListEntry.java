@@ -5,8 +5,9 @@ import com.aimodlocalizer.client.version.GuiCompat;
 import com.aimodlocalizer.client.version.VersionSelectionEntry;
 import com.aimodlocalizer.gui.ModFilters;
 import com.aimodlocalizer.scanner.model.ModInfo;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import com.aimodlocalizer.client.version.AimlGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ContainerObjectSelectionList;
 import net.minecraft.client.gui.components.events.GuiEventListener;
@@ -45,11 +46,15 @@ public final class ModListEntry extends VersionSelectionEntry<ModListEntry> {
 		this.effectiveCoverage = effectiveCoverage;
 		this.pendingCount = Math.max(0, pendingCount);
 
-		this.startButton = Button.builder(Component.literal("开始汉化"), b -> screen.startTranslate(mod)).build();
-		this.retranslateButton = Button.builder(Component.literal("重新翻译"), b -> screen.retranslate(mod)).build();
+		this.startButton = Button.builder(Component.literal("开始汉化"), b -> screen.startTranslate(mod))
+				.bounds(0, 0, 56, 18).build();
+		this.retranslateButton = Button.builder(Component.literal("重新翻译"), b -> screen.retranslate(mod))
+				.bounds(0, 0, 56, 18).build();
 		// M6：已忽略 → 取消忽略；未忽略 → 打开三选一忽略动作屏（暂时跳过/永久忽略/取消）
-		this.ignoreButton = Button.builder(Component.literal(ignored ? "取消忽略" : "忽略"), b -> screen.onIgnoreButton(mod)).build();
-		this.detailButton = Button.builder(Component.literal("详情"), b -> screen.openDetail(mod)).build();
+		this.ignoreButton = Button.builder(Component.literal(ignored ? "取消忽略" : "忽略"), b -> screen.onIgnoreButton(mod))
+				.bounds(0, 0, 56, 18).build();
+		this.detailButton = Button.builder(Component.literal("详情"), b -> screen.openDetail(mod))
+				.bounds(0, 0, 56, 18).build();
 
 		boolean nothingToDo = mod.englishKeyCount() == 0;
 		boolean builtin = ModFilters.isBuiltin(mod);
@@ -73,7 +78,7 @@ public final class ModListEntry extends VersionSelectionEntry<ModListEntry> {
 	}
 
 	@Override
-	protected void renderEntry(GuiGraphicsExtractor g, int mouseX, int mouseY, boolean hovered, float partialTick) {
+	protected void renderEntry(AimlGraphics g, int mouseX, int mouseY, boolean hovered, float partialTick) {
 		int x = getContentX();
 		int y = getContentY();
 		int right = getContentRight();
@@ -84,7 +89,7 @@ public final class ModListEntry extends VersionSelectionEntry<ModListEntry> {
 		int col1 = right - btnW * 2 - 2;
 		int col2 = right - btnW;
 		int textMaxWidth = Math.max(24, col1 - x - 6);
-		Font font = screen.getFont();
+		Font font = Minecraft.getInstance().font;
 
 		int nameColor = ignored ? 0xFF8A8A8A : (sessionSkipped ? 0xFFBBBBBB : 0xFFFFFFFF);
 		String nameLine = trimWithEllipsis(font, mod.name() + " (" + mod.id() + ")", textMaxWidth);
@@ -140,8 +145,6 @@ public final class ModListEntry extends VersionSelectionEntry<ModListEntry> {
 	private void position(Button b, int bx, int by, int bw, int bh) {
 		b.setX(bx);
 		b.setY(by);
-		b.setWidth(bw);
-		b.setHeight(bh);
 	}
 
 	/** 按像素宽度裁剪文本，超出时以 {@code …} 结尾（省略号本身也计入宽度）。 */

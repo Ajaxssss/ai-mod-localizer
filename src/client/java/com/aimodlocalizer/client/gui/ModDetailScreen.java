@@ -12,9 +12,9 @@ import com.aimodlocalizer.scanner.model.LanguageEntry;
 import com.aimodlocalizer.scanner.model.ModInfo;
 import com.aimodlocalizer.scanner.model.NamespaceInfo;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import com.aimodlocalizer.client.version.AimlGraphics;
+import com.aimodlocalizer.client.version.AimlObjectSelectionList;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.ObjectSelectionList;
 import com.aimodlocalizer.client.version.AimlScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -61,7 +61,7 @@ public class ModDetailScreen extends AimlScreen {
 		addRenderableWidget(Button.builder(Component.literal("重新检查"), b -> recheck())
 				.bounds(width - 60 - 6 - bw - 6 - bw, 6, bw, bh).build());
 		this.list = new DetailList(minecraft, width, height, 30, 11);
-		this.list.replaceEntries(buildEntries());
+		this.list.replaceAll(buildEntries());
 		addRenderableWidget(list);
 	}
 
@@ -73,7 +73,7 @@ public class ModDetailScreen extends AimlScreen {
 	@Override
 	protected void repositionElements() {
 		if (list != null) {
-			list.updateSizeAndPosition(width, height, 30);
+			list.updateLayout(width, height, 30);
 		}
 		int bh = 20;
 		int bw = 72;
@@ -85,14 +85,13 @@ public class ModDetailScreen extends AimlScreen {
 			if (child instanceof Button b && b.getY() == 6) {
 				b.setX(idx == 0 ? right : (idx == 1 ? ignore : recheck));
 				b.setWidth(idx == 0 ? 52 : bw);
-				b.setHeight(bh);
 				idx++;
 			}
 		}
 	}
 
 	@Override
-	protected void renderContent(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+	protected void renderContent(AimlGraphics g, int mouseX, int mouseY, float partialTick) {
 		g.text(font, title, 12, 11, 0xFFFFFFFF); // 左对齐：避免与右侧「重新检查/忽略/返回」按钮在小窗口重叠
 		String msg = AimlGuiClient.guiState().message();
 		if (!msg.isEmpty()) {
@@ -242,7 +241,7 @@ public class ModDetailScreen extends AimlScreen {
 		}
 
 		@Override
-		protected void renderEntry(GuiGraphicsExtractor g, int mouseX, int mouseY, boolean hovered, float partialTick) {
+		protected void renderEntry(AimlGraphics g, int mouseX, int mouseY, boolean hovered, float partialTick) {
 			net.minecraft.client.gui.Font font = Minecraft.getInstance().font;
 			// J1：详情行超长时按可用宽度以「…」截断，避免超出窗口右侧
 			String shown = ModListEntry.trimWithEllipsis(font, text, Math.max(40, getContentRight() - getContentX() - 4));
@@ -250,7 +249,7 @@ public class ModDetailScreen extends AimlScreen {
 		}
 	}
 
-	private class DetailList extends ObjectSelectionList<DetailEntry> {
+	private class DetailList extends AimlObjectSelectionList<DetailEntry> {
 		DetailList(Minecraft minecraft, int width, int height, int y, int itemHeight) {
 			super(minecraft, width, height, y, itemHeight);
 		}

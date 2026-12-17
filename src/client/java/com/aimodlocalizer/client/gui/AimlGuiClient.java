@@ -1,5 +1,6 @@
 package com.aimodlocalizer.client.gui;
 
+import com.aimodlocalizer.client.version.AimlCommands;
 import com.aimodlocalizer.client.version.GuiAccess;
 
 import com.aimodlocalizer.AiModLocalizer;
@@ -33,7 +34,6 @@ import com.aimodlocalizer.scanner.model.ScanResult;
 import com.mojang.brigadier.CommandDispatcher;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -614,7 +614,7 @@ public class AimlGuiClient implements ClientModInitializer {
 	 */
 	static void registerCommands(CommandDispatcher<FabricClientCommandSource> dispatcher) {
 		clientCommands = dispatcher;
-		dispatcher.register(ClientCommands.literal("aiml").executes(c -> {
+		dispatcher.register(AimlCommands.literal("aiml").executes(c -> {
 			Minecraft mc = c.getSource().getClient();
 			GuiAccess.setScreen(mc, new ModManagementScreen(null));
 			// R1：打开 Mod 管理页后若存在挂起询问，下一个 tick 由 tryDeliverPendingPrompt 补弹（此处仅尝试立即补弹）

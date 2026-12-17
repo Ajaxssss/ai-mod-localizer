@@ -33,6 +33,15 @@ class PackFormatRegistryTest {
 		assertEquals(Optional.of(PackFormatSpec.Legacy.of(55)), PackFormatRegistry.find("1.21.5"));
 		assertEquals(Optional.of(PackFormatSpec.Legacy.of(46)), PackFormatRegistry.find("1.21.4"));
 		assertEquals(Optional.of(PackFormatSpec.Legacy.of(34)), PackFormatRegistry.find("1.21.1"));
+		assertEquals(Optional.of(PackFormatSpec.Legacy.of(34)), PackFormatRegistry.find("1.21"));
+		assertEquals(Optional.of(PackFormatSpec.Legacy.of(42)), PackFormatRegistry.find("1.21.2"));
+		assertEquals(Optional.of(PackFormatSpec.Legacy.of(42)), PackFormatRegistry.find("1.21.3"));
+		assertEquals(Optional.of(PackFormatSpec.Legacy.of(32)), PackFormatRegistry.find("1.20.5"));
+		assertEquals(Optional.of(PackFormatSpec.Legacy.of(32)), PackFormatRegistry.find("1.20.6"));
+		assertEquals(Optional.of(PackFormatSpec.Legacy.of(22)), PackFormatRegistry.find("1.20.3"));
+		assertEquals(Optional.of(PackFormatSpec.Legacy.of(22)), PackFormatRegistry.find("1.20.4"));
+		assertEquals(Optional.of(PackFormatSpec.Legacy.of(18)), PackFormatRegistry.find("1.20.2"));
+		assertEquals(Optional.of(PackFormatSpec.Legacy.of(15)), PackFormatRegistry.find("1.20.1"));
 		assertInstanceOf(PackFormatSpec.Legacy.class, PackFormatRegistry.find("1.21.1").orElseThrow());
 		PackFormatSpec.Legacy legacy = (PackFormatSpec.Legacy) PackFormatRegistry.find("1.21.1").orElseThrow();
 		assertEquals(34, legacy.packFormat());
@@ -55,8 +64,8 @@ class PackFormatRegistryTest {
 
 	@Test
 	void unknownOrBlankVersionsReturnEmpty() {
-		assertTrue(PackFormatRegistry.find("1.20.1").isEmpty());
-		assertTrue(PackFormatRegistry.find("1.21.2").isEmpty());
+		assertTrue(PackFormatRegistry.find("1.19.4").isEmpty());
+		assertTrue(PackFormatRegistry.find("1.22").isEmpty());
 		assertTrue(PackFormatRegistry.find("26.5").isEmpty());
 		assertTrue(PackFormatRegistry.find("27.0").isEmpty());
 		assertTrue(PackFormatRegistry.find("26").isEmpty());

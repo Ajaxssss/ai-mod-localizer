@@ -163,7 +163,8 @@ class OpenAICompatibleProviderTest {
 			} catch (java.util.concurrent.CancellationException e) {
 				threw = true;
 			}
-			assertTrue(threw, "已取消的 future.get 应立即抛 CancellationException（不等待 30s 超时）；state=" + future.state());
+			assertTrue(threw, "已取消的 future.get 应立即抛 CancellationException（不等待 30s 超时）；isCancelled="
+					+ future.isCancelled() + ", isDone=" + future.isDone());
 		}
 	}
 }

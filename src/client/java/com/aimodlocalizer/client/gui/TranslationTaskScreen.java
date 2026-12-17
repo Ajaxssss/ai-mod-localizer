@@ -1,7 +1,7 @@
 package com.aimodlocalizer.client.gui;
 
 import com.aimodlocalizer.gui.GuiState;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import com.aimodlocalizer.client.version.AimlGraphics;
 import net.minecraft.client.gui.components.Button;
 import com.aimodlocalizer.client.version.AimlScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -52,7 +52,7 @@ public class TranslationTaskScreen extends AimlScreen {
 	}
 
 	@Override
-	protected void renderContent(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+	protected void renderContent(AimlGraphics g, int mouseX, int mouseY, float partialTick) {
 		g.centeredText(font, title, width / 2, 12, 0xFFFFFFFF);
 
 		GuiState state = AimlGuiClient.guiState();

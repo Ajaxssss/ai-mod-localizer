@@ -2,8 +2,6 @@ package com.aimodlocalizer;
 
 import net.fabricmc.api.ModInitializer;
 
-import net.minecraft.resources.Identifier;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -28,15 +26,5 @@ public class AiModLocalizer implements ModInitializer {
 	public void onInitialize() {
 		// Fabric Loader 完成模组发现后会调用这里；此时游戏尚未进入世界。
 		LOGGER.info("[AI Mod Localizer] main entrypoint initialized (mod id: {})", MOD_ID);
-	}
-
-	/**
-	 * 生成属于本 Mod 命名空间的资源标识符（后续注册方块/物品/界面等资源时复用）。
-	 *
-	 * @param path 资源路径，例如 {@code "icon.png"}
-	 * @return {@code ai_mod_localizer:<path>} 对应的 Identifier
-	 */
-	public static Identifier id(String path) {
-		return Identifier.fromNamespaceAndPath(MOD_ID, path);
 	}
 }

@@ -11,10 +11,16 @@ import net.minecraft.network.chat.Component;
 public abstract class AimlScreen extends Screen {
 	protected AimlScreen(Component title) { super(title); }
 	protected boolean renderWidgetsFirst() { return true; }
-	protected void extractWidgets(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) { super.extractRenderState(g, mouseX, mouseY, partialTick); }
+	protected void extractWidgets(AimlGraphics g, int mouseX, int mouseY, float partialTick) { super.extractRenderState(g.raw(), mouseX, mouseY, partialTick); }
 	@Override public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
-		if (renderWidgetsFirst()) { extractWidgets(g, mouseX, mouseY, partialTick); }
-		renderContent(g, mouseX, mouseY, partialTick);
+		AimlGraphics graphics = new AimlGraphics(g);
+		if (renderWidgetsFirst()) { extractWidgets(graphics, mouseX, mouseY, partialTick); }
+		renderContent(graphics, mouseX, mouseY, partialTick);
 	}
-	protected abstract void renderContent(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick);
+	protected abstract void renderContent(AimlGraphics g, int mouseX, int mouseY, float partialTick);
+	@Override public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+		if (onScroll(mouseX, mouseY, scrollY)) { return true; }
+		return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+	}
+	protected boolean onScroll(double mouseX, double mouseY, double scrollY) { return false; }
 }

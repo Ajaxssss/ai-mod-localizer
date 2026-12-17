@@ -12,13 +12,14 @@ import com.aimodlocalizer.gui.AiSettingsStore;
 import com.aimodlocalizer.gui.AutomationMode;
 import com.aimodlocalizer.scanner.model.ScanResult;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import com.aimodlocalizer.client.version.AimlGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
 import com.aimodlocalizer.client.version.AimlScreen;
+import com.aimodlocalizer.client.version.AimlWidgets;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -39,7 +40,8 @@ import java.util.Map;
  *   <li><b>滚动（Y5）</b>：表单区可随鼠标滚轮滚动（带滚动条），在 GUI Scale 3 等小逻辑高度下也不越界；底部操作按钮固定不滚动；
  *       提示消息固定在底栏上方独立一行，不再压住 Retry Count 输入框；</li>
  *   <li><b>测试连接（J3）</b>：运行中禁用按钮防重入；空 API Key 直接提示不联网；</li>
- *   <li><b>凭据（J2）</b>：API Key 仅存会话内存、不落盘；底栏常驻灰字提示重启后需重新输入。</li>
+ *   <li><b>凭据（J2）</b>：API Key 存储由 CredentialStore 决定：26.4 Windows 走 DPAPI 加密落盘；legacy（Java17/21）与 mac/Linux 仅会话内存；
+ *       底栏常驻灰字提示重启后需重新输入。</li>
  * </ul>
  */
 public class AISettingsScreen extends AimlScreen {
@@ -117,7 +119,7 @@ public class AISettingsScreen extends AimlScreen {
 		scrollBaseY.clear();
 		footerButtons.clear();
 
-		providerButton = CycleButton.<ProviderChoice>builder(c -> Component.literal(c.label), () -> ProviderChoice.OPENAI_COMPATIBLE)
+		providerButton = AimlWidgets.<ProviderChoice>cycleButtonBuilder(c -> Component.literal(c.label), ProviderChoice.OPENAI_COMPATIBLE)
 				.withValues(List.of(ProviderChoice.values()))
 				.displayOnlyValue()
 				.create(0, 0, INPUT_W, INPUT_H, Component.literal("Provider"), (btn, v) -> {
@@ -160,7 +162,7 @@ public class AISettingsScreen extends AimlScreen {
 		addScrollable(retryBox, 7);
 
 		// Phase 5 P6：自动化模式（每次询问 / 自动翻译 / 仅通知），同时作用于新 Mod 与有内容变化的旧 Mod
-		automationButton = CycleButton.<AutomationMode>builder(m -> Component.literal(m.label()), () -> AutomationMode.ASK)
+		automationButton = AimlWidgets.<AutomationMode>cycleButtonBuilder(m -> Component.literal(m.label()), AutomationMode.ASK)
 				.withValues(List.of(AutomationMode.values()))
 				.displayOnlyValue()
 				.create(0, 0, INPUT_W, INPUT_H, Component.literal("自动化模式"), (btn, v) -> {
@@ -209,7 +211,7 @@ public class AISettingsScreen extends AimlScreen {
 	}
 
 	@Override
-	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+	protected boolean onScroll(double mouseX, double mouseY, double scrollY) {
 		if (maxScroll > 0 && mouseY >= viewportTop && mouseY <= viewportBottom + 1) {
 			int delta = (int) Math.round(-scrollY * 18.0);
 			if (delta != 0) {
@@ -221,7 +223,7 @@ public class AISettingsScreen extends AimlScreen {
 				}
 			}
 		}
-		return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+		return false;
 	}
 
 	@Override
@@ -230,7 +232,7 @@ public class AISettingsScreen extends AimlScreen {
 	}
 
 	@Override
-	protected void renderContent(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+	protected void renderContent(AimlGraphics g, int mouseX, int mouseY, float partialTick) {
 		// 1) 表单滚动区：只渲染视口内（scissor），滚出视口的控件不会画到标题/底栏上
 		g.enableScissor(0, viewportTop, width, viewportBottom);
 		// 跨版本：AimlScreen 提供 extractWidgets(...) 渲染 Screen 的全部 renderable（低版本带鼠标/partialTick）

@@ -7,7 +7,7 @@ import com.aimodlocalizer.gui.ModDiffs.ModDiff;
 import com.aimodlocalizer.gui.ModDiffs.State;
 import com.aimodlocalizer.scanner.model.ModInfo;
 import com.aimodlocalizer.scanner.model.ScanResult;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import com.aimodlocalizer.client.version.AimlGraphics;
 import net.minecraft.client.gui.components.Button;
 import com.aimodlocalizer.client.version.AimlScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -60,7 +60,7 @@ public class NewModPromptScreen extends AimlScreen {
 	}
 
 	@Override
-	protected void renderContent(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+	protected void renderContent(AimlGraphics g, int mouseX, int mouseY, float partialTick) {
 		int maxW = Math.max(120, width - 32);
 		int y = 24;
 		int cy = height / 2;

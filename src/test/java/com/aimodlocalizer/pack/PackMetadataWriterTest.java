@@ -78,6 +78,23 @@ class PackMetadataWriterTest {
 	}
 
 	@Test
+	void legacy15OmitsUnsupportedSupportedFormats() {
+		// 1.20.1（格式 15）：supported_formats 自 1.20.2 才引入，只写 pack_format
+		String json = PackMetadataWriter.toJson(new PackFormatSpec.Legacy(15, 15, 15), DESCRIPTION);
+
+		assertTrue(json.contains("\"pack_format\""), json);
+		assertFalse(json.contains("supported_formats"), json);
+		assertFalse(json.contains("\"min_format\""), json);
+		assertFalse(json.contains("\"max_format\""), json);
+
+		JsonObject pack = JsonParser.parseString(json).getAsJsonObject().getAsJsonObject("pack");
+		assertEquals(15, pack.get("pack_format").getAsInt());
+		assertFalse(pack.has("supported_formats"));
+		assertFalse(pack.has("min_format"));
+		assertFalse(pack.has("max_format"));
+	}
+
+	@Test
 	void modernWithPositiveMaxMinorWritesArrayMaxFormat() {
 		// maxMinor > 0 → max_format 写 [maxMajor, maxMinor]
 		String json = PackMetadataWriter.toJson(new PackFormatSpec.Modern(97, 1, 97, 2), DESCRIPTION);

@@ -10,9 +10,9 @@ import com.aimodlocalizer.gui.ScanAnalysis;
 import com.aimodlocalizer.scanner.model.ModInfo;
 import com.aimodlocalizer.scanner.model.ScanResult;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import com.aimodlocalizer.client.version.AimlGraphics;
+import com.aimodlocalizer.client.version.AimlSelectionList;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.ContainerObjectSelectionList;
 import com.aimodlocalizer.client.version.AimlScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -87,7 +87,7 @@ public class ModManagementScreen extends AimlScreen {
 	@Override
 	protected void repositionElements() {
 		if (list != null) {
-			list.updateSizeAndPosition(width, height, 54);
+			list.updateLayout(width, height, 54);
 		}
 		// 顶栏按钮与 init() 中保持同样的锚点（左侧 1 个固定 x=8，右侧 3 个按 width 右对齐）
 		int bw = 62;
@@ -100,7 +100,6 @@ public class ModManagementScreen extends AimlScreen {
 			if (child instanceof Button b && idx < xs.length && b.getY() == top) {
 				b.setX(xs[idx]);
 				b.setWidth(bw);
-				b.setHeight(bh);
 				idx++;
 			}
 		}
@@ -122,7 +121,7 @@ public class ModManagementScreen extends AimlScreen {
 	}
 
 	@Override
-	protected void renderContent(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+	protected void renderContent(AimlGraphics g, int mouseX, int mouseY, float partialTick) {
 		GuiState st = AimlGuiClient.guiState();
 		g.centeredText(font, title, width / 2, 4, 0xFFFFFFFF);
 
@@ -286,10 +285,10 @@ public class ModManagementScreen extends AimlScreen {
 				entries.add(new ModListEntry(this, mod, diff, ignored, skipped, coverage, pending));
 			}
 		}
-		list.replaceEntries(entries);
+		list.replaceAll(entries);
 	}
 
-	private class ModSelectionList extends ContainerObjectSelectionList<ModListEntry> {
+	private class ModSelectionList extends AimlSelectionList<ModListEntry> {
 		ModSelectionList(Minecraft minecraft, int width, int height, int y, int itemHeight) {
 			super(minecraft, width, height, y, itemHeight);
 		}

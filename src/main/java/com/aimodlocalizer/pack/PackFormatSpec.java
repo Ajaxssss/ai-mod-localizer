@@ -4,8 +4,8 @@ package com.aimodlocalizer.pack;
  * 资源包格式描述（两种族），用于生成对应 Minecraft 版本的 {@code pack.mcmeta} 的 {@code pack} 段。
  *
  * <ul>
- *   <li>{@link Legacy}：旧格式（资源包格式号 ≤ 64，如 1.21.1 ~ 1.21.8）。写
- *       {@code pack_format} 与（1.20.2+ 支持的）{@code supported_formats: [min, max]}。</li>
+ *   <li>{@link Legacy}：旧格式（资源包格式号 ≤ 64，如 1.20.1 ~ 1.21.8）。写 {@code pack_format}；1.20.2+
+ *       （格式号 ≥ 18）另写 {@code supported_formats: [min, max]}；1.20.1（格式 15）不支持该字段，只写 {@code pack_format}。</li>
  *   <li>{@link Modern}：新格式（资源包格式号带次版本，如 1.21.9+ / 26.x）。Minecraft 26.4 只认
  *       {@code min_format} / {@code max_format}，旧的 {@code pack_format} 对格式 &gt; 64 无效。
  *       {@code min_format} 写 {@code [minMajor, minMinor]}；{@code max_format} 写整数 {@code maxMajor}

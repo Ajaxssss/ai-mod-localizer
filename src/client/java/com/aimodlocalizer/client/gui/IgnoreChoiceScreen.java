@@ -1,7 +1,7 @@
 package com.aimodlocalizer.client.gui;
 
 import com.aimodlocalizer.scanner.model.ModInfo;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import com.aimodlocalizer.client.version.AimlGraphics;
 import net.minecraft.client.gui.components.Button;
 import com.aimodlocalizer.client.version.AimlScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -38,7 +38,7 @@ public class IgnoreChoiceScreen extends AimlScreen {
 	}
 
 	@Override
-	protected void renderContent(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+	protected void renderContent(AimlGraphics g, int mouseX, int mouseY, float partialTick) {
 		int cy = height / 2;
 		g.centeredText(font, title, width / 2, cy - 44, 0xFFFFFFFF);
 		String line1 = "Mod：" + mod.name() + " (" + mod.id() + ")";

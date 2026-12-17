@@ -13,8 +13,9 @@ import com.google.gson.JsonObject;
  *       26.4 只认 {@code min_format}/{@code max_format}，旧的 {@code pack_format}/{@code supported_formats} 对格式 &gt; 64 无效，
  *       因此这里<b>不写</b> {@code pack_format}。其中 {@code max_format}：{@code maxMinor == 0} 时写整数 {@code maxMajor}
  *       （表示 {@code maxMajor.*} 任意次版本）；{@code maxMinor > 0} 时写数组 {@code [maxMajor, maxMinor]}。</li>
- *   <li>{@link PackFormatSpec.Legacy}（格式 ≤ 64）：{@code {"pack":{"description":...,"pack_format":n,"supported_formats":[min,max]}}}，
- *       <b>不写</b> {@code min_format}/{@code max_format}。</li>
+ *   <li>{@link PackFormatSpec.Legacy}（格式 ≤ 64）：恒写 {@code "pack_format":n}，<b>不写</b> {@code min_format}/{@code max_format}；
+ *       {@code supported_formats:[min,max]} 仅在 {@code pack_format >= 18}（1.20.2+ 才引入该字段）时写出——
+ *       1.20.1（格式 15）只写 {@code pack_format}。</li>
  * </ul>
  *
  * 输出为 UTF-8 友好、可读的 pretty JSON（无 BOM；HTML 字符不转义，中文原样输出）。
@@ -64,10 +65,13 @@ public final class PackMetadataWriter {
 			}
 		} else if (spec instanceof PackFormatSpec.Legacy legacy) {
 			pack.addProperty("pack_format", legacy.packFormat());
-			JsonArray supported = new JsonArray();
-			supported.add(legacy.supportedFormatsMin());
-			supported.add(legacy.supportedFormatsMax());
-			pack.add("supported_formats", supported);
+			if (legacy.packFormat() >= 18) {
+				// supported_formats 自 1.20.2（格式 18）起才被识别；1.20.1（格式 15）只写 pack_format
+				JsonArray supported = new JsonArray();
+				supported.add(legacy.supportedFormatsMin());
+				supported.add(legacy.supportedFormatsMax());
+				pack.add("supported_formats", supported);
+			}
 		} else {
 			throw new IllegalArgumentException("不支持的 PackFormatSpec: " + spec.getClass().getName());
 		}

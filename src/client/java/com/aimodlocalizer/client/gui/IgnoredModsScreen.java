@@ -9,12 +9,12 @@ import com.aimodlocalizer.scanner.model.ModInfo;
 import com.aimodlocalizer.scanner.model.ScanResult;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import com.aimodlocalizer.client.version.AimlGraphics;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.ContainerObjectSelectionList;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
 import com.aimodlocalizer.client.version.AimlScreen;
+import com.aimodlocalizer.client.version.AimlSelectionList;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -65,7 +65,7 @@ public class IgnoredModsScreen extends AimlScreen {
 	@Override
 	protected void repositionElements() {
 		if (list != null) {
-			list.updateSizeAndPosition(width, height, 34);
+			list.updateLayout(width, height, 34);
 		}
 		int idx = 0;
 		for (var child : children()) {
@@ -77,7 +77,6 @@ public class IgnoredModsScreen extends AimlScreen {
 					b.setX(8);
 					b.setWidth(100);
 				}
-				b.setHeight(20);
 				idx++;
 			}
 		}
@@ -113,11 +112,11 @@ public class IgnoredModsScreen extends AimlScreen {
 				rows.add(Row.mod(id, names.getOrDefault(id, id), true));
 			}
 		}
-		list.replaceEntries(rows.stream().map(r -> new RowEntry(r)).toList());
+		list.replaceAll(rows.stream().map(r -> new RowEntry(r)).toList());
 	}
 
 	@Override
-	protected void renderContent(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+	protected void renderContent(AimlGraphics g, int mouseX, int mouseY, float partialTick) {
 		g.centeredText(font, title, width / 2, 12, 0xFFFFFFFF);
 		String msg = AimlGuiClient.guiState().message();
 		if (!msg.isEmpty()) {
@@ -158,12 +157,10 @@ public class IgnoredModsScreen extends AimlScreen {
 
 		RowEntry(Row row) {
 			this.row = row;
-			this.unignoreButton = Button.builder(Component.literal("取消忽略"), b -> unignore(row).run()).build();
-			this.recheckButton = Button.builder(Component.literal("重新检查"), b -> recheck(row).run()).build();
-			unignoreButton.setWidth(56);
-			unignoreButton.setHeight(18);
-			recheckButton.setWidth(56);
-			recheckButton.setHeight(18);
+			this.unignoreButton = Button.builder(Component.literal("取消忽略"), b -> unignore(row).run())
+					.bounds(0, 0, 56, 18).build();
+			this.recheckButton = Button.builder(Component.literal("重新检查"), b -> recheck(row).run())
+					.bounds(0, 0, 56, 18).build();
 		}
 
 		@Override
@@ -177,7 +174,7 @@ public class IgnoredModsScreen extends AimlScreen {
 		}
 
 		@Override
-		protected void renderEntry(GuiGraphicsExtractor g, int mouseX, int mouseY, boolean hovered, float partialTick) {
+		protected void renderEntry(AimlGraphics g, int mouseX, int mouseY, boolean hovered, float partialTick) {
 			Font font = getFont();
 			int x = getContentX();
 			int y = getContentY();
@@ -227,7 +224,7 @@ public class IgnoredModsScreen extends AimlScreen {
 		}
 	}
 
-	private class IgnoreList extends ContainerObjectSelectionList<RowEntry> {
+	private class IgnoreList extends AimlSelectionList<RowEntry> {
 		IgnoreList(Minecraft minecraft, int width, int height, int y, int itemHeight) {
 			super(minecraft, width, height, y, itemHeight);
 		}
