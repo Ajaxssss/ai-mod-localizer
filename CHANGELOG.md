@@ -1,5 +1,15 @@
 # 更新日志（CHANGELOG）
 
+## Unreleased — 适配更多 Fabric Loader
+
+在 24 个 MC 版本档案（1.20.1–26.4）基础上，把写死的 `fabricloader >=0.20.1` 改为按档案对齐 Fabric API 的传递下限分别声明，让老整合包无需为本模组升级 Fabric Loader：
+
+- **`fabricloader` 下限按档案放宽**（`gradle/mc/*.properties` 的 `loader_depends`，产物 `fabric.mod.json` 自动展开）：1.20.2 `>=0.14.22`、1.20.3 `>=0.14.23`、1.20.4 `>=0.15.1`、1.20.5/1.20.6 `>=0.15.6`、1.21/1.21.1 `>=0.15.11`、1.21.2 `>=0.16.7`、1.21.3 `>=0.16.8`、1.21.4 `>=0.16.9`、1.20.1/1.21.5 `>=0.16.10`、1.21.6–1.21.8 `>=0.16.13`、1.21.9/1.21.10 `>=0.17.0`、1.21.11 `>=0.17.3`、26.1–26.2 `>=0.18.4`、26.3 `>=0.19.3`；**26.4 保持 `>=0.20.1`**（正式支持基线不变）。
+- **Loader API 兼容性核实**：本模组用到的 Fabric Loader API（`FabricLoader.getConfigDir()/getGameDir()/getAllMods()`、`ModContainer.getOrigin()/getRootPaths()/getContainingMod()`、`ModMetadata.getType()` 等）在 Loader 0.13.0→0.20.1 签名一致，**无需改 Java 代码/反射降级**。
+- **构建依赖不变**：`loader_version` 仍统一 0.20.1（Loom 1.19.7 + Gradle 9.8.2 构建与测试基线），与产物中放宽的 `fabricloader` 声明分离。
+- **文档**：更新 `README.md`、`docs/version-compatibility.md`（新增 §2.1 Fabric Loader 兼容范围）、`docs/developing.md`、`docs/known-issues.md`；新增 `docs/phase8-fabric-loader-requirements.md`（需求文档）与 `docs/fabric-loader-compat-matrix.md`（兼容矩阵调研）。
+- **支持级别**：旧 Loader 范围为「声明 + 静态核对级兼容（未实机验证）」，仅 26.4 + Loader 0.20.1 有实机冒烟；版本号仍 `1.0.0`。
+
 ## Unreleased — 多版本兼容扩展（Minecraft 1.20.1 – 26.4）
 
 在保留 26.4 既有功能与 1.0.0 正式产物不变的前提下，把可构建/可安装范围从 26.x 扩展到 Minecraft 1.20.1–26.4 的 Fabric 全系列。

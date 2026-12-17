@@ -3,7 +3,7 @@
 用 AI 把 Minecraft 模组（Mod）里的英文文本翻译成中文，并在游戏内自动生成、启用翻译资源包——**不用再等汉化组，也不用自己翻 json**。
 
 - 当前版本：**1.0.0**（MIT 许可证，作者：AI Mod Localizer Team）
-- 支持范围：**Minecraft 1.20.1 – 26.4**（Fabric 客户端 Mod，Fabric Loader ≥ 0.20.1）
+- 支持范围：**Minecraft 1.20.1 – 26.4**（Fabric 客户端 Mod，Fabric Loader 按 MC 版本要求 ≥0.14.22 – ≥0.20.1）
   - ✅ **正式支持并实机验证**：Minecraft **26.4**（Java ≥ 25）
   - ⚠️ **编译级兼容（未实机验证，非正式支持）**：1.20.1 – 1.21.11、26.1 – 26.3（按 MC 版本输出对应 Java 17/21/25 字节码，详见 [版本兼容列表](docs/version-compatibility.md)）
 - 当前正式产物：`ai-mod-localizer-1.0.0.jar`（MC 26.4）；其余版本按档案构建为 `ai-mod-localizer-1.0.0-mc<版本>.jar`
@@ -28,7 +28,7 @@
 | 依赖 | 要求 |
 |---|---|
 | Minecraft | **1.20.1 – 26.4**（**26.4 正式支持**；1.20.1–1.21.11 与 26.1–26.3 为编译级兼容，见兼容表）；选择与你的 MC 版本对应的 `ai-mod-localizer-1.0.0-mc<版本>.jar` |
-| Fabric Loader | ≥ 0.20.1（所有版本一致） |
+| Fabric Loader | 按 MC 版本分别要求 **≥0.14.22 – ≥0.20.1**（与各档案对齐的 Fabric API 下限一致；26.4 为 ≥0.20.1；详见 [版本兼容列表](docs/version-compatibility.md) §2.1） |
 | Fabric API | 必需（`fabric.mod.json` 声明 `fabric-api: *`）；各 MC 版本编译对齐版本见 [版本兼容列表](docs/version-compatibility.md) |
 | Java | 运行游戏：26.x → ≥ 25；1.20.5–1.21.11 → ≥ 21；1.20.1–1.20.4 → ≥ 17 |
 | Mod Menu（可选） | 装了之后可从标题界面「Mods」进入本模组配置屏；不装不影响 `/aiml` 使用（旧版请装与 MC 对应版本的 Mod Menu） |
@@ -90,6 +90,7 @@
 
 - **正式支持**：**Minecraft 26.4**（唯一实机冒烟并发布的正式版本，产物 `ai-mod-localizer-1.0.0.jar`）。
 - **编译级兼容（未实机验证，非正式支持）**：1.20.1 / 1.20.2 / 1.20.3 / 1.20.4 / 1.20.5 / 1.20.6 / 1.21 / 1.21.1 / 1.21.2 / 1.21.3 / 1.21.4 / 1.21.5 / 1.21.6 / 1.21.7 / 1.21.8 / 1.21.9 / 1.21.10 / 1.21.11 / 26.1 / 26.1.1 / 26.1.2 / 26.2 / 26.3。构建时使用 `-Pmc=<版本>` 生成带 `-mc<版本>` 后缀的档案包到 `build-<版本>/libs/`（仓库不提交构建产物，需自行构建；`.gitignore` 已忽略 `build-*/`）。
+- **Fabric Loader 范围**：每个档案的 `fabricloader` 下限已按对齐 Fabric API 的传递要求分别放宽（0.14.22 – 0.20.1，26.4 保持 ≥0.20.1）；本模组代码使用的 Loader API 自 0.13.0 起全部可用，旧 Loader 组合为声明/静态核对级兼容，未实机启动验证。
 - **不支持**：1.20.1 之前、快照/预发布/RC。
 - 完整矩阵、各版本 Fabric API/ModMenu 对齐版本、Java/资源包格式与兼容层说明见 **[docs/version-compatibility.md](docs/version-compatibility.md)**。
 

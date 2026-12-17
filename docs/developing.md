@@ -26,7 +26,8 @@
 
 ## 3. 版本配置档案（Phase 6b / Phase 7 扩围）
 - 位置：`gradle/mc/<profile>.properties`，默认 `26.4`；`-Pmc=<profile>` 或 `gradle.properties` 里 `mc=<profile>` 切换。现存 24 个档案：1.20.1、1.20.2、1.20.3、1.20.4、1.20.5、1.20.6、1.21、1.21.1、1.21.2、1.21.3、1.21.4、1.21.5、1.21.6、1.21.7、1.21.8、1.21.9、1.21.10、1.21.11、26.1、26.1.1、26.1.2、26.2、26.3、26.4。
-- 字段：`minecraft_version`、`loader_version`、`fabric_api_version`、`java_release`、`modmenu_version`、`minecraft_depends`、`java_depends`、`loader_depends`、`artifact_suffix`、`loom_kind`（`modern`/`legacy`）、`version_layer`（`src/versions/<layer>/` 目录名）。
+- 字段：`minecraft_version`、`loader_version`（开发构建依赖，当前全部档案统一 `0.20.1`）、`fabric_api_version`、`java_release`、`modmenu_version`、`minecraft_depends`、`java_depends`、`loader_depends`（产物 `fabric.mod.json` 的 `fabricloader` 下限；按档案对齐 Fabric API 的传递要求分别设置 0.14.22–0.20.1，26.4 保持 ≥0.20.1——见 `docs/version-compatibility.md` §2.1）、`artifact_suffix`、`loom_kind`（`modern`/`legacy`）、`version_layer`（`src/versions/<layer>/` 目录名）。
+- Fabric Loader API 兼容下限：本模组用到的 Loader API（`FabricLoader.getConfigDir()/getGameDir()/getAllMods()`、`ModContainer.getOrigin()/getRootPaths()/getContainingMod()`、`ModMetadata.getType()` 等）自 Loader `0.13.0` 起签名一致；当前公共代码无版本分支、无反射回退。新增 Loader API 调用前请对照 `docs/fabric-loader-compat-matrix.md` 确认最低可用版本。
 - `loom_version` 必须留在 `gradle.properties`（`plugins {}` 在脚本求值前读取）；`build.gradle` 的 plugins 块同时 `apply false` 声明 `net.fabricmc.fabric-loom` 与 `net.fabricmc.fabric-loom-remap`，读完档案后按 `loom_kind` 实际应用其一。
 - **modern（26.x）**：无 mappings、`implementation`/`compileOnly`/`runtimeOnly` 依赖、无 remapJar；输出 `build/libs`（26.4）或 `build-<profile>/libs/`。
 - **legacy（1.20.1–1.21.11）**：`mappings loom.officialMojangMappings()`、`modImplementation`/`modCompileOnly`/`modRuntimeOnly`、Loom 自动 `remapJar`；`jar` 任务产出 `-dev.jar`（devlibs），最终安装包是 `remapJar` 的 `ai-mod-localizer-<version><suffix>.jar`（`build-<profile>/libs/` 只保留这一个可安装 jar）。

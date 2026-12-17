@@ -1,5 +1,7 @@
 # AI Mod Localizer · 版本矩阵与兼容层调研（Minecraft 1.20.1 – 26.4）
 
+> 注（Phase 8 更新）：本文中「fabricloader `>=0.20.1`」为 Phase 7 当时口径；Phase 8 已按各档案对齐 Fabric API 的传递下限放宽到 `>=0.14.22`–`>=0.20.1`（26.4 保持 `>=0.20.1`），最新 Loader 兼容范围见 [fabric-loader-compat-matrix.md](fabric-loader-compat-matrix.md) 与 [version-compatibility.md](version-compatibility.md) §2.1。
+
 - 调研日期：2026-12-17
 - 调研：万鉴识（MC 开发顾问）；对象：Fabric 客户端 Mod 兼容扩围（只读调研，未改 build.gradle / 源码）
 - 取证方式（均为实查，非记忆）：

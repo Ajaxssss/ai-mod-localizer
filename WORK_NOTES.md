@@ -283,3 +283,24 @@
   - 文档同步：`README.md`、`docs/version-compatibility.md`、`docs/developing.md`、`docs/known-issues.md`、`CHANGELOG.md`、`WORK_NOTES.md`；新增 `docs/version-matrix-1.20-26.4.md`、`docs/phase7-multiversion-requirements.md`。
 - **待办/遗留（需甲方实测）**：legacy 18 个版本均为编译级兼容，未在真实 Java 17/21 客户端运行——需实测 1.20.1（Java 17）启动/`/aiml`/资源包启用中文/无 ModMenu 启动；1.20.4 / 1.21.1 / 1.21.11 / 26.1.1 在对应 Java 客户端 GUI 渲染、设置页滚轮、资源包发布重载；1.21.9 系现代资源包格式写法（min_format/max_format）是否被接受；旧版 Windows 真实重启需重输 Key 且 GUI 灰字提示、无明文落盘；列表视口高度修复后在 ≥8 个 Mod 的 26.4/1.20.4+/1.21.1 实例滚到底验证最后一行按钮可点（1.20.1 作对照）。远端仓库未 push（本地改动待甲方确认后提交推送）。
 
+## 2026-12-17 - Phase 8 适配更多 Fabric Loader
+
+- **Phase**：Phase 8（需求翻译：译言者 communication-officer；兼容调研：万鉴识 mc-dev-advisor；实现与构建验证：程序元 java-mod-engineer；评测：品鉴行 quality-evaluator；编排/文档/复核：总监统乾坤）
+- **甲方需求**：在 Phase 7（MC 1.20.1–26.4 共 24 档案）基础上「适配更多 Fabric Loader」——此前所有档案 `fabricloader` 均写死 `>=0.20.1`。
+- **需求翻译（译言者）**：产出 `docs/phase8-fabric-loader-requirements.md`：一句话结论、对玩家/服主影响、7 条硬约束、必须做 M1–M6 / 最好做 N1–N6 / 以后做、三种口径（A 按档案下调+兼容核对 / B 只放宽不实测 / C 指定少量），推荐 A；D1–D8 待拍板；验收清单与建议验证范围。
+- **总监拍板**：口径 A；范围边界只放宽 Loader 下限与 Loader API 兼容，不扩 Fabric API 版本范围；`fabricloader` 下限取「该档案对齐 Fabric API 的 `depends.fabricloader` 传递下限」（本模组硬依赖 `fabric-api: *`，API 自身也校验 Loader）；26.4 保持 `>=0.20.1`（正式支持基线不变）；`loader_version` 开发依赖全部保持 0.20.1；版本号保持 `1.0.0`；旧 Loader 组合如实标「声明 + 静态核对级兼容（未实机验证）」；不改 Java 代码（API 层已证 0.13.0 起齐全）。
+- **兼容调研（万鉴识）**：产出 `docs/fabric-loader-compat-matrix.md`：
+  - 代码用到的 Loader API 下限为 **fabric-loader 0.13.0**（0.12.12 无 `ModOrigin`/`getRootPaths`/`getContainingMod`；0.13.0→0.20.1 相关签名逐版一致：`FabricLoader.getConfigDir()/getGameDir()/getAllMods()`、`ModContainer.getOrigin()/getRootPaths()/getContainingMod()`、`ModMetadata.getType()/getEnvironment()/getVersion()/getAuthors()/getLicense()/getIconPath(int)`、`ModOrigin.Kind{PATH,NESTED,UNKNOWN}` 等）；无需反射/降级代码。
+  - 逐档案实查本机 24 个对齐 Fabric API 主 jar 的 `depends.fabricloader`：1.20.1=0.16.10（注意：0.92.13+1.20.1 自身要求）、1.20.2=0.14.22、1.20.3=0.14.23、1.20.4=0.15.1、1.20.5/1.20.6=0.15.6、1.21/1.21.1=0.15.11、1.21.2=0.16.7、1.21.3=0.16.8、1.21.4=0.16.9、1.21.5=0.16.10、1.21.6–1.21.8=0.16.13、1.21.9/1.21.10=0.17.0、1.21.11=0.17.3、26.1–26.2=0.18.4、26.3=0.19.3、26.4=0.20.0（正式支持仍取实测 0.20.1）。
+  - Loader jar 均为 Java 8 字节码，不额外设 Java 下限（Java 下限来自 MC/Fabric API：17/21/25）。
+  - 临时工程实测：`fabric-loom-remap 1.19.7 + Gradle 9.8.2 + JDK25 + MC 1.20.1 + loader 0.14.21` 编译含全部已用 Loader API 的 Probe → BUILD SUCCESSFUL；未测旧 Loader 下 runClient。
+  - 建议验证：负向 1.20.1 + Loader 0.15.11（应被拒，要求 >=0.16.10）；正向代表 1.20.1+0.16.10 / 1.21.1+0.15.11 / 1.21.11+0.17.3 / 26.1.2+0.18.4 / 26.4+0.20.0 等（未实机）。
+- **实现（程序元）**：修改 23 个 `gradle/mc/*.properties` 的 `loader_depends`（逐档案对照上表；26.4 保持 `>=0.20.1`；`loader_version` 全保持 0.20.1；`minecraft_depends`/`java_depends`/`fabric_api_version`/`java_release`/`version_layer` 均未动）；Java 代码零改动；`build.gradle` 的 `${fabricloader_depends}` 展开逻辑复用。重打包全部 24 档案 jar。
+- **验证（程序元实测 + 总监独立复核）**：
+  - 26.4 默认 `test build --offline` BUILD SUCCESSFUL；tests=244（243 passed + 1 skipped，0 failures/0 errors）；`build/libs/` 仅 `ai-mod-localizer-1.0.0.jar`（330,197 B），`fabricloader >=0.20.1`、`minecraft ~26.4`、`java >=25`。
+  - 23 个非默认档案逐个 `-Pmc=<profile> build --offline` 全部 BUILD SUCCESSFUL，每个 `build-<profile>/libs/` 仅 1 个 jar：1.20.1 331753、1.20.2 331774、1.20.3 331929、1.20.4 331927、1.20.5 331875、1.20.6 331873、1.21 331871、1.21.1 331875、1.21.2 331871、1.21.3 331876、1.21.4 331876、1.21.5 331876、1.21.6 331876、1.21.7 331874、1.21.8 331876、1.21.9 331651、1.21.10 331651、1.21.11 331905、26.1 329649、26.1.1 330136、26.1.2 329649、26.2 330259、26.3 329774（bytes；legacy 241 tests=240 passed+1 skipped，modern 244 tests=243 passed+1 skipped）。
+  - 总监独立脚本解包 24 个 jar：24/24 `fabricloader` 值与档案预期完全一致（BAD=0），`minecraft`/`java` 与 Phase 7 一致，`version` 全 1.0.0，每个 libs 恰 1 jar；26.4 test XML 统计 244/0/0/1。
+  - 异常：1.21.8 首轮构建在 `:test` 阶段 `ResourcePackGeneratorTest.corruptPreviousPackFileIsTreatedAsEmpty` 因 Windows 临时目录改名 `AccessDeniedException` 偶发失败（环境抖动，非本次改动相关）；原命令重跑 BUILD SUCCESSFUL、241 tests 全通过。
+- **文档同步**：`README.md`、`docs/version-compatibility.md`（新增 §2.1 Fabric Loader 兼容范围，§3 Loader 行更新）、`docs/developing.md`（loader_version vs loader_depends、Loader API 0.13.0 下限）、`docs/known-issues.md`（旧 Loader 仅声明+静态核对级兼容、Fabric API 传递约束）、`CHANGELOG.md`（新增 Unreleased — 适配更多 Fabric Loader）、`docs/version-matrix-1.20-26.4.md` 顶部 Phase 8 注；新增 `docs/phase8-fabric-loader-requirements.md`、`docs/fabric-loader-compat-matrix.md`。
+- **待办/遗留（需甲方实测）**：旧 Loader（0.14.x–0.19.x）客户端未实机启动，仅完成 Fabric API 元数据核对 + Loader API 静态比对 + Loom 旧 loader 编译实验；建议实测负向 1.20.1+Loader 0.15.11 被拦、正向 1.20.1+0.16.10 / 1.21.1+0.15.11 / 1.21.11+0.17.3 / 26.1.2+0.18.4 启动；旧 Loader 须搭配同样支持它的 Fabric API 构建。26.4 + Loader 0.20.1 冒烟证据沿用 Phase 7。
+

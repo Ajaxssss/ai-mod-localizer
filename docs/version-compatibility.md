@@ -47,12 +47,39 @@
 
 > 说明：ModMenu 仅用于可选的 `ModMenuApi` 配置屏入口，**不打包进产物、不写入 `fabric.mod.json` depends**；未安装 ModMenu 时仍可用 `/aiml` 打开界面。Fabric API 在 `fabric.mod.json` 中声明为 `fabric-api: *`，上表为各档案编译对齐的版本；实际整合包里保留对应 MC 版本的 Fabric API 即可。
 
+### 2.1 Fabric Loader 兼容范围（按档案分别声明）
+
+`fabric.mod.json` 的 `fabricloader` 依赖按档案展开（`build.gradle` 的 `${fabricloader_depends}`），不再全部写死 `>=0.20.1`。下限口径：**取该档案对齐 Fabric API 版本的 `depends.fabricloader` 传递下限**（本模组硬依赖 `fabric-api: *`，Fabric API 自身也会校验 Loader 版本）。本模组代码用到的 Fabric Loader API 自 **0.13.0** 起全部存在（`FabricLoader.getConfigDir()/getGameDir()/getAllMods()`、`ModContainer.getOrigin()/getRootPaths()/getContainingMod()`、`ModMetadata.getType()` 等签名 0.13.0→0.20.1 一致），因此无需反射/降级代码。
+
+| fabricloader 下限 | 适用档案 |
+|---|---|
+| `>=0.14.22` | 1.20.2 |
+| `>=0.14.23` | 1.20.3 |
+| `>=0.15.1` | 1.20.4 |
+| `>=0.15.6` | 1.20.5、1.20.6 |
+| `>=0.15.11` | 1.21、1.21.1 |
+| `>=0.16.7` | 1.21.2 |
+| `>=0.16.8` | 1.21.3 |
+| `>=0.16.9` | 1.21.4 |
+| `>=0.16.10` | 1.20.1、1.21.5 |
+| `>=0.16.13` | 1.21.6、1.21.7、1.21.8 |
+| `>=0.17.0` | 1.21.9、1.21.10 |
+| `>=0.17.3` | 1.21.11 |
+| `>=0.18.4` | 26.1、26.1.1、26.1.2、26.2 |
+| `>=0.19.3` | 26.3 |
+| `>=0.20.1` | **26.4**（保持 1.0.0 正式支持基线不变；对齐 Fabric API 0.169.4+26.4 声明 ≥0.20.0，但正式支持仍以实测过的 ≥0.20.1 为准） |
+
+补充：
+- 开发构建依赖 `loader_version` 仍统一为 `0.20.1`（Loom 1.19.7 + Gradle 9.8.2 构建/测试基线），与产物里放宽后的 `fabricloader` 声明是两件事；开发客户端 `runClient` 实机冒烟仍只在 26.4 + Loader 0.20.1 做过。
+- 1.20.1 下限为 `>=0.16.10` 是因为本档案对齐的 Fabric API `0.92.13+1.20.1` 自身声明 `fabricloader >=0.16.10`；若整合包使用更老的 Fabric API 构建（同样支持 1.20.1），本模组代码层面自 Loader 0.13.0 起可运行，但这属于「未实机验证、需自担兼容风险」的组合，不在本表承诺范围。
+- 旧 Loader 专属声明只经过 Fabric API 元数据核对与 Loader API 静态比对（javap），**未在各旧 Loader 客户端实机启动**；能接受 0.20.1 的整合包仍建议用 0.20.1。完整依据见 [fabric-loader-compat-matrix.md](fabric-loader-compat-matrix.md)。
+
 ## 3. 依赖与方法论
 
 | 组件 | 要求 |
 |---|---|
-| Fabric Loader | ≥ 0.20.1（所有档案一致；Fabric Meta 对 1.20.1–26.4 的首位推荐均为 0.20.1，官方示例旧分支也 pin 0.20.1） |
-| Fabric API | 必需；`fabric.mod.json` 声明 `fabric-api: *`。各 MC 版本编译对齐版本见上表 |
+| Fabric Loader | 按 MC 版本分别要求 **≥0.14.22 – ≥0.20.1**（见 §2.1；26.4 为 ≥0.20.1）；Fabric Meta 对 1.20.1–26.4 的推荐最新版为 0.20.1，开发构建统一用 0.20.1 |
+| Fabric API | 必需；`fabric.mod.json` 声明 `fabric-api: *`。各 MC 版本编译对齐版本见上表；其自身的 `fabricloader` 下限与上表一致 |
 | Java（运行游戏） | 26.x → ≥ 25；1.20.5–1.21.11 → ≥ 21；1.20.1–1.20.4 → ≥ 17（各档案 `fabric.mod.json` 的 `java` 依赖按此展开） |
 | Java（执行 Gradle 构建） | 本仓库统一使用 JDK 25 运行 Gradle/Loom 1.19.7；各档案通过 `options.release` 输出对应 Java 17/21/25 字节码 |
 | Mod Menu | **可选**；各 MC 版本对齐版本见上表（仅 `modCompileOnly`/`modRuntimeOnly` 或 `compileOnly`/`runtimeOnly`） |
